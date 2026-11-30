@@ -1,11 +1,11 @@
 import {useMemo, useState} from 'react';
-import {Button, Group, HStack, IconButton, Input, NumberInput, Stack, Text} from '@chakra-ui/react';
+import {Button, Group, HStack, IconButton, Input, Stack, Text} from '@chakra-ui/react';
 import {LuMinus} from 'react-icons/lu';
 import {Bar, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts';
 import {DateInput, StepperInput} from '../ui';
 import {useActivities, useExpenses, useSettings} from '../../hooks';
 import {getFetcher} from '../../hooks/useFetcher';
-import {BikeExpense, formatCurrency, formatDistance, formatDuration} from '../../models';
+import {BikeExpense, formatCurrency, formatDistance, formatDuration, parseDecimal} from '../../models';
 
 const upsertExpense = getFetcher<void>('expenses.set');
 const deleteExpense = getFetcher<void>('expenses.delete');
@@ -27,7 +27,8 @@ const CostPerKmChart = () => {
   const {costBike, locale} = useSettings();
   const [skipPercent, setSkipPercent] = useState<number>(DEFAULT_SKIP_PERCENT);
   const [date, setDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [amount, setAmount] = useState<number>();
+  // As typed, so a decimal comma (12,50) reads as well as a dot.
+  const [amountText, setAmountText] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const {activities} = useActivities({
     withCommute: true,
@@ -38,6 +39,7 @@ const CostPerKmChart = () => {
   });
   const {expenses, refetch} = useExpenses();
 
+  const amount = parseDecimal(amountText);
   const canSubmit = undefined !== amount && description.trim() !== '';
 
   const handleAdd = async () => {
@@ -51,7 +53,7 @@ const CostPerKmChart = () => {
     };
 
     await upsertExpense(expense);
-    setAmount(undefined);
+    setAmountText('');
     setDescription('');
     await refetch();
   };
@@ -239,14 +241,14 @@ const CostPerKmChart = () => {
           value={date}
           onChange={({target}) => setDate(target.value)}
         />
-        <NumberInput.Root
+        <Input
           size="sm"
           width="110px"
-          value={amount?.toString() ?? ''}
-          onValueChange={({value}) => setAmount('' === value ? undefined : Number(value))}
-        >
-          <NumberInput.Input placeholder="Amount" />
-        </NumberInput.Root>
+          inputMode="decimal"
+          placeholder="Amount"
+          value={amountText}
+          onChange={({target}) => setAmountText(target.value)}
+        />
         <Input
           size="sm"
           flex="1"

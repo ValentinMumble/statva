@@ -8,6 +8,7 @@ export * from './activity-stats';
 export * from './chart';
 export * from './chart-colors';
 export * from './bike-expense';
+export * from './decimal';
 export * from './dashboard';
 export * from './effort';
 export * from './explorer';

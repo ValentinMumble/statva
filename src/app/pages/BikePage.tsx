@@ -13,6 +13,7 @@ import {
   Event,
   getEventLabel,
   isTireEvent,
+  parseDecimal,
   PartState,
   shoeWear,
   tyrePressure,
@@ -88,8 +89,8 @@ const TyrePressure = ({bike}: {bike: string}) => {
   const advised = null === totalKg || null === widths ? null : tyrePressure(totalKg, widths, tubeless);
 
   const save = async (wheel: 'front' | 'rear', value: string) => {
-    const bar = '' === value.trim() ? null : Number(value.replace(',', '.'));
-    if (null !== bar && !Number.isFinite(bar)) return;
+    const bar = parseDecimal(value) ?? null;
+    if (null === bar && '' !== value.trim()) return;
     await saveSetting('tyrePressures', {...tyrePressures, [bike]: {...saved, [wheel]: bar}});
     await queryClient.invalidateQueries({queryKey: ['settings']});
   };
@@ -167,9 +168,7 @@ const TyrePressure = ({bike}: {bike: string}) => {
               <HStack gap="6px">
                 <Input
                   size="sm"
-                  type="number"
                   inputMode="decimal"
-                  step="0.1"
                   defaultValue={saved[wheel] ?? ''}
                   placeholder="bar"
                   onBlur={({target}) => save(wheel, target.value)}
