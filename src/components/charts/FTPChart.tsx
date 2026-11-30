@@ -1,11 +1,11 @@
 import {useState} from 'react';
-import {Button, Group, Clipboard, IconButton, NumberInput} from '@chakra-ui/react';
+import {Button, Group, Clipboard, IconButton, Input} from '@chakra-ui/react';
 import {DateInput} from '../ui';
 import {Chart, useChart} from '@chakra-ui/charts';
 import {Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts';
 import {useFtp, useSettings} from '../../hooks';
 import {getFetcher} from '../../hooks/useFetcher';
-import {backup, formatPower, FTPTest} from '../../models';
+import {backup, formatPower, FTPTest, parseDecimal} from '../../models';
 import {ChartTooltip} from './ChartTooltip';
 
 const upsertFTPTest = getFetcher<void>('ftp_tests.set');
@@ -15,10 +15,13 @@ const formatRatio = (value: number): string => `${value.toFixed(1)} W/kg`;
 const FTPChart = () => {
   const {locale} = useSettings();
   const [date, setDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [weight, setWeight] = useState<number>();
-  const [ftp, setFtp] = useState<number>();
+  // As typed, so a decimal comma (70,5) reads as well as a dot.
+  const [weightText, setWeightText] = useState<string>('');
+  const [ftpText, setFtpText] = useState<string>('');
   const {tests: ftpTests, refetch: refresh} = useFtp();
 
+  const weight = parseDecimal(weightText);
+  const ftp = parseDecimal(ftpText);
   const canSubmit = undefined !== weight && undefined !== ftp;
 
   const handleAdd = async () => {
@@ -32,8 +35,8 @@ const FTPChart = () => {
     };
 
     await upsertFTPTest(test);
-    setWeight(undefined);
-    setFtp(undefined);
+    setWeightText('');
+    setFtpText('');
     refresh();
   };
 
@@ -131,26 +134,24 @@ const FTPChart = () => {
       {/* Fits a phone's width: the boxes share the room left by the buttons. */}
       <Group marginBottom="20px" width="full" maxWidth="520px">
         <DateInput size="sm" flex="1.4" value={date} onChange={({target}) => setDate(target.value)} />
-        <NumberInput.Root
+        <Input
           size="sm"
           flex="1"
           minWidth="0"
-          value={weight?.toString()}
-          onValueChange={({value}) => setWeight(Number(value))}
-        >
-          <NumberInput.Control />
-          <NumberInput.Input placeholder="Weight" />
-        </NumberInput.Root>
-        <NumberInput.Root
+          inputMode="decimal"
+          placeholder="Weight"
+          value={weightText}
+          onChange={({target}) => setWeightText(target.value)}
+        />
+        <Input
           size="sm"
           flex="1"
           minWidth="0"
-          value={ftp?.toString()}
-          onValueChange={({value}) => setFtp(Number(value))}
-        >
-          <NumberInput.Control />
-          <NumberInput.Input placeholder="FTP" />
-        </NumberInput.Root>
+          inputMode="numeric"
+          placeholder="FTP"
+          value={ftpText}
+          onChange={({target}) => setFtpText(target.value)}
+        />
         <Button size="sm" variant="outline" flexShrink={0} disabled={!canSubmit} onClick={handleAdd}>
           Add
         </Button>

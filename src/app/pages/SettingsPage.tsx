@@ -30,7 +30,7 @@ import {
   useSettings,
 } from '../../hooks';
 import {getFetcher} from '../../hooks/useFetcher';
-import {countBy, DEFAULT_SETTINGS, RideRule, Settings} from '../../models';
+import {countBy, DEFAULT_SETTINGS, parseDecimal, RideRule, Settings} from '../../models';
 import {Card} from '../components/Card';
 import {sportName} from '../components/sport';
 
@@ -242,30 +242,36 @@ const Toggle = ({
   </Switch.Root>
 );
 
+// Read when the field is left, with a decimal comma or a dot; text that is not a number puts the
+// saved value back.
 const NumberField = ({
   label,
   value,
   unit,
   onChange,
   placeholder,
-  step,
 }: {
   label: string;
   value: number | undefined;
   unit?: string;
   onChange: (value: number | undefined) => void;
   placeholder?: string;
-  step?: number;
 }) => (
   <Field.Root>
     <Field.Label>{label}</Field.Label>
     <HStack gap="8px">
       <Input
-        type="number"
-        step={step}
-        value={undefined === value ? '' : value}
+        key={String(value)}
+        inputMode="decimal"
+        defaultValue={undefined === value ? '' : String(value)}
         placeholder={placeholder}
-        onChange={({target}) => onChange('' === target.value ? undefined : Number(target.value))}
+        onBlur={({target}) => {
+          const typed = parseDecimal(target.value);
+          if (undefined === typed && '' !== target.value.trim())
+            target.value = undefined === value ? '' : String(value);
+          else if (typed !== value) onChange(typed);
+        }}
+        onKeyDown={({key, currentTarget}) => 'Enter' === key && currentTarget.blur()}
         maxWidth="160px"
       />
       {unit && <Text color="fg.muted">{unit}</Text>}
@@ -505,7 +511,6 @@ const SettingsPage = () => {
                   <NumberField
                     label={label(id)}
                     unit="kg"
-                    step={0.1}
                     placeholder="Weight"
                     value={settings.bikeWeightsKg[id]}
                     onChange={value => set('bikeWeightsKg', {...settings.bikeWeightsKg, [id]: value as number})}
@@ -528,7 +533,6 @@ const SettingsPage = () => {
             <NumberField
               label="What you carry"
               unit="kg"
-              step={0.1}
               value={settings.kitWeightKg}
               onChange={value => set('kitWeightKg', value ?? DEFAULT_SETTINGS.kitWeightKg)}
             />
@@ -586,7 +590,6 @@ const SettingsPage = () => {
         <NumberField
           label="Car cost per km (€), to count what commuting saves"
           unit="€"
-          step={0.01}
           value={settings.carCostPerKm}
           onChange={value => set('carCostPerKm', value ?? DEFAULT_SETTINGS.carCostPerKm)}
         />
