@@ -1,10 +1,10 @@
 import {redis} from './redis.js';
 import {USAGE_KEY} from './keys.js';
 
-// Strava's read limit is shared by every rider of the app. Backfilling details is the
-// only thing that can wait, so it stops at half of either window, which leaves the rest
-// for visits, webhooks and v1 while it still runs.
-const BACKFILL_SHARE = 0.5;
+// Strava's read limit is shared by every rider of the app. Backfilling (details, power, the KOM
+// hunt's segments) is the only thing that can wait, so it stops at 90% of either window, which
+// leaves the rest for visits and webhooks: a visit takes a handful of reads.
+const BACKFILL_SHARE = 0.9;
 
 /** Thrown when Strava answers 429: the caller stops and tries again later. */
 class RateLimitedError extends Error {}

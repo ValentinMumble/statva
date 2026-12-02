@@ -83,16 +83,16 @@ describe('sync', () => {
     expect(Object.keys(fake.read('athlete:42:details'))).toHaveLength(20);
   });
 
-  it('stops backfilling when half the shared rate limit is used', async () => {
+  it('stops backfilling when 90% of the shared rate limit is used', async () => {
     const fake = install();
     fake.login('42');
     fake.strava.activities = makeActivities(25);
     await syncActivities('42');
-    fake.strava.usage = {short: 49, daily: 100};
+    fake.strava.usage = {short: 89, daily: 100};
 
     const report = await backfillActivities('42');
 
-    // It goes by what Strava last reported: 49 then 50 of 100, where it stops.
+    // It goes by what Strava last reported: 89 then 90 of 100, where it stops.
     expect(report.detailIds).toHaveLength(2);
   });
 
@@ -330,9 +330,9 @@ describe('renaming an activity', () => {
 });
 
 describe('budget', () => {
-  const usage = {short: 60, shortLimit: 100, daily: 100, dailyLimit: 1000, at: Date.UTC(2026, 5, 1, 10, 5)};
+  const usage = {short: 92, shortLimit: 100, daily: 100, dailyLimit: 1000, at: Date.UTC(2026, 5, 1, 10, 5)};
 
-  it('waits while the 15-minute window is half used', () => {
+  it('waits while 90% of the 15-minute window is used', () => {
     expect(canBackfill(usage, Date.UTC(2026, 5, 1, 10, 10))).toBe(false);
   });
 
@@ -340,8 +340,8 @@ describe('budget', () => {
     expect(canBackfill(usage, Date.UTC(2026, 5, 1, 10, 15))).toBe(true);
   });
 
-  it('waits for the next day once half the daily limit is used', () => {
-    const daily = {...usage, short: 0, daily: 600};
+  it('waits for the next day once 90% of the daily limit is used', () => {
+    const daily = {...usage, short: 0, daily: 900};
     expect(canBackfill(daily, Date.UTC(2026, 5, 1, 23, 0))).toBe(false);
     expect(canBackfill(daily, Date.UTC(2026, 5, 2, 0, 1))).toBe(true);
   });
