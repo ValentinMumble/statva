@@ -342,14 +342,15 @@ them.
 - **At a glance**: records held, segments within 5% and within 10% of the fastest time, and
   how many segments there are (with how many have their fastest time read, while it fills).
 - **The list**, the closest first: name (opens the segment on Strava) with a climb, flat or
-  descent icon (2% either way is flat) and the rider's best place when an effort landed in the
-  top 10; town, length, grade, tries, how many people did it; the gap in time and as a share of
-  the record (green within 5%, orange within 10%); the rider's best (opens that activity) against
+  descent icon (2% either way is flat); town, length, grade, tries, how many people did it; the gap in time and as a share of
+  the record (green within 5%, orange within 10%), with the rider's place beside it as an
+  orange badge: "2nd of 3,749" when it was read from Strava's own segment page (below), else
+  "4th" when an effort landed in the top 10, the only places Strava tells apps; the rider's best (opens that activity) against
   the fastest time, and for rides the two speeds. 50 rows, then "Show more".
 - **Filters**, kept on the device: climbs, flat or descents (all shown by default), sport (when
   there is more than one), length (under 1 km, 1 to 5 km, over 5 km), "100 people or more" (a
-  record means little where few went), and "Records I hold", which lists those alone. Order:
-  closest in %, closest in seconds, or most ridden.
+  record means little where few went), "In the top 10" (the segments with a place), and "Records I hold", which lists those alone. Order:
+  closest in %, closest in seconds, most ridden, or best place.
 - **The map**: the 60 closest of the list, a dot where each starts (same colours) and a line to
   where it ends; a dot's popup gives the gap and the link.
 - **Where it comes from**: each activity's details list its segment efforts; Statva keeps, per
@@ -359,6 +360,11 @@ them.
   best and tries as Strava counts them (these win). A segment within 15% is read again after
   30 days, the others after 120, a new or improved one as soon as there is room, top 10 places
   first; one Strava no longer has is dropped.
+- **Places beyond the top 10**: Strava's API refuses apps the leaderboard, but its segment page
+  tells a logged-in member their current place and out of how many. Statva shows a place noted
+  from there (`places`, by segment id: place, out of how many, when read), which wins over the
+  top 10 place of the day. Nothing in Statva reads Strava's site: the owner's places are noted
+  from their own browser, on request, for the closest segments.
 - **Filling in**: activities stored before the hunt hold no efforts, so each is read from Strava
   again, newest first (indoor, virtual and typed-in ones are skipped). This rides on the backfill
   (11.3), 6 activities and 18 fastest times per call, within 90% of Strava's limit: about 900
@@ -672,6 +678,7 @@ adds that prefix itself, so no request can reach another rider's data or the tok
 | `club` | The club's calendar read from its website, and when it was read | server |
 | `segments` | The segments ridden: best time, tries, fastest time known (7.5) | server |
 | `events`, `labels`, `ftp_tests`, `expenses`, `settings` | What the rider enters | rider |
+| `places` | The rider's place on a segment, noted from Strava's page (7.5) | rider |
 | `merge` | A merge Strava refused, with its file, until uploaded again or forgotten | server, never read by the browser |
 | `profile` | The rider's Strava profile (name, gear, FTP), as last read | server, served by `/api/strava` |
 | `ride-bookmarks` | The shared rides the rider bookmarked, by id | server, served by `/api/activity` |
@@ -679,7 +686,7 @@ adds that prefix itself, so no request can reach another rider's data or the tok
 
 The rider can read every name but the server-only `merge`, `profile`, `ride-bookmarks`,
 `segment-activities` and `segment-due`,
-and write only their own five. Shared keys:
+and write only their own six. Shared keys:
 `strava_tokens` (every rider's tokens, never reachable from the browser),
 `strava:usage` (the app's rate limit usage), `ride-share:<id>` (a ride shared by link and
 its maker's id, gone 15 days after it was made or last changed; anyone with the id reads it,

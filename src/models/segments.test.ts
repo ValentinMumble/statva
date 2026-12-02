@@ -3,6 +3,8 @@ import {
   huntList,
   HuntFilters,
   isHeld,
+  ordinal,
+  placeOf,
   segmentLength,
   raceTime,
   Segment,
@@ -78,6 +80,34 @@ describe('the list to chase', () => {
     expect(huntList(segments, {...ALL, popular: true}).map(({id}) => id)).toEqual(['close', 'run', 'far']);
   });
 
+  it('keeps only the segments with a top 10 place, when asked', () => {
+    const placed = [
+      ...segments,
+      segment('placed', 120, 100, {rank: 4}),
+      // A place read from Strava wins over the one of the day: no longer in the top 10.
+      segment('passed', 110, 100, {rank: 9, place: {place: 14, of: 300, at: 1}}),
+      segment('read', 130, 100, {place: {place: 2, of: 3749, at: 1}}),
+    ];
+
+    expect(huntList(placed, {...ALL, top10: true}).map(({id}) => id)).toEqual(['placed', 'read']);
+  });
+
+  it('sorts by place, the segments with none last', () => {
+    const placed = [
+      segment('none', 101, 100),
+      segment('fourth', 150, 100, {rank: 4}),
+      segment('second', 130, 100, {place: {place: 2, of: 3749, at: 1}}),
+    ];
+
+    expect(huntList(placed, ALL, 'place').map(({id}) => id)).toEqual(['second', 'fourth', 'none']);
+  });
+
+  it('shows the place read from Strava, else the top 10 place of the day', () => {
+    expect(placeOf({rank: 4, place: {place: 12, of: 500, at: 7}})).toEqual({place: 12, of: 500, readAt: 7});
+    expect(placeOf({rank: 4, place: null})).toEqual({place: 4, of: null, readAt: null});
+    expect(placeOf({rank: null})).toBeNull();
+  });
+
   it('lists the records held on their own', () => {
     expect(huntList(segments, {...ALL, held: true}).map(({id}) => id)).toEqual(['held']);
   });
@@ -105,6 +135,19 @@ describe('reading a segment', () => {
     expect(raceTime(43)).toBe('43 s');
     expect(raceTime(425)).toBe('7:05');
     expect(raceTime(3723)).toBe('1:02:03');
+    expect([1, 2, 3, 4, 10, 11, 12, 13, 21, 22, 103].map(ordinal)).toEqual([
+      '1st',
+      '2nd',
+      '3rd',
+      '4th',
+      '10th',
+      '11th',
+      '12th',
+      '13th',
+      '21st',
+      '22nd',
+      '103rd',
+    ]);
     expect(speedOf({distance: 1000}, 100)).toBe(36);
   });
 });

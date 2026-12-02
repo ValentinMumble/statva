@@ -4,6 +4,10 @@
  * the fastest time stands in for the place.
  */
 
+// The rider's place on a segment as Strava's own page says it, out of how many, and when it was
+// read there: Strava tells apps no place beyond the top 10.
+type SegmentPlace = {place: number; of: number; at: number};
+
 type Segment = {
   id: string;
   name: string;
@@ -28,6 +32,8 @@ type Segment = {
   // How many people did it, and how many times in all.
   athletes: number | null;
   efforts: number | null;
+  // Their place read from Strava's page, when it was.
+  place?: SegmentPlace | null;
 };
 
 type SegmentTerrain = 'climb' | 'flat' | 'descent';
@@ -65,15 +71,32 @@ type HuntFilters = {
   length: SegmentLength | null;
   popular: boolean;
   held: boolean;
+  // Only the segments where an effort landed in the top 10: the only places Strava tells apps.
+  top10?: boolean;
 };
 
-type HuntSort = 'share' | 'seconds' | 'athletes';
+type HuntSort = 'share' | 'seconds' | 'athletes' | 'place';
 
-const matches = (segment: Segment, {sport, terrain, length, popular, held}: HuntFilters): boolean =>
+/**
+ * The rider's place to show: the one read from Strava's page when there is one (with out of how
+ * many, and when), else the best top 10 place an effort landed in, as it was that day.
+ */
+const placeOf = ({
+  place,
+  rank,
+}: Pick<Segment, 'place' | 'rank'>): {place: number; of: number | null; readAt: number | null} | null =>
+  null != place
+    ? {place: place.place, of: place.of, readAt: place.at}
+    : null === rank
+      ? null
+      : {place: rank, of: null, readAt: null};
+
+const matches = (segment: Segment, {sport, terrain, length, popular, held, top10}: HuntFilters): boolean =>
   (null === sport || sport === segment.sport) &&
   (null === terrain || terrain === segmentTerrain(segment)) &&
   (null === length || length === segmentLength(segment)) &&
   (!popular || POPULAR_ATHLETES <= (segment.athletes ?? 0)) &&
+  (!top10 || (placeOf(segment)?.place ?? Infinity) <= 10) &&
   held === isHeld(segment);
 
 /**
@@ -85,6 +108,8 @@ const huntList = (segments: Segment[], filters: HuntFilters, sort: HuntSort = 's
     share: segment => gapOf(segment)?.share ?? 0,
     seconds: segment => gapOf(segment)?.seconds ?? 0,
     athletes: segment => -(segment.athletes ?? 0),
+    // Segments with no place known come last.
+    place: segment => placeOf(segment)?.place ?? Number.MAX_SAFE_INTEGER,
   };
 
   return segments
@@ -121,6 +146,14 @@ const summarize = (segments: Segment[]): HuntSummary => {
   };
 };
 
+/** A place as it is said: 1st, 2nd, 3rd, 4th, 11th, 22nd. */
+const ordinal = (place: number): string => {
+  const tens = place % 100;
+  const suffix = 10 < tens && tens < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] ?? 'th');
+
+  return `${place}${suffix}`;
+};
+
 /** A time on a segment, as Strava writes it: 43 s, 7:05, 1:02:03. */
 const raceTime = (seconds: number): string => {
   const whole = Math.round(seconds);
@@ -141,6 +174,8 @@ export {
   gapOf,
   huntList,
   isHeld,
+  ordinal,
+  placeOf,
   segmentLength,
   POPULAR_ATHLETES,
   raceTime,
@@ -149,4 +184,4 @@ export {
   summarize,
   segmentTerrain,
 };
-export type {Gap, HuntFilters, HuntSort, HuntSummary, Segment, SegmentLength, SegmentTerrain};
+export type {Gap, HuntFilters, HuntSort, HuntSummary, Segment, SegmentLength, SegmentPlace, SegmentTerrain};

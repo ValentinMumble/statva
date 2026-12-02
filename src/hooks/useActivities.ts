@@ -1,9 +1,10 @@
 import {useMemo, useCallback} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {ActivityFilter, dateSearchHaystack, hasEmoji, normalizeString, sortActivities} from '../models';
-import {BackfillReport, SyncReport} from '../api';
+import {SyncReport} from '../api';
 import {Activity, DetailedActivity} from '../models/strava';
 import {compareIds} from '../models/strava-id';
+import {backfillOnce} from './backfill';
 import {getFetcher} from './useFetcher';
 import {useFtp} from './useFtp';
 import {useActivityMeta} from './useActivityMeta';
@@ -17,7 +18,6 @@ const FIRST_COUNT = 20;
 const byId = (activities: Activity[]): Record<number, Activity> =>
   Object.fromEntries(activities.map(activity => [activity.id, activity]));
 const syncActivities = getFetcher<SyncReport>('activities.sync');
-const backfillActivities = getFetcher<BackfillReport>('activities.backfill');
 const fetchSomeDetails = getFetcher<Record<string, DetailedActivity | null>>('activities.details.some');
 
 // The store reads this many entries at once.
@@ -130,7 +130,7 @@ const useAllActivities = () => {
       backfilling = true;
       void (async () => {
         try {
-          await addDetails((await backfillActivities()).detailIds);
+          await addDetails((await backfillOnce()).detailIds);
         } catch {
           // The next sync tries again.
         } finally {

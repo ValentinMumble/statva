@@ -1,11 +1,12 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {BackfillReport} from '../api';
-import {Segment} from '../models';
+import {Segment, SegmentPlace} from '../models';
+import {backfillOnce} from './backfill';
 import {getFetcher} from './useFetcher';
 
 const getSegments = getFetcher<Segment[]>('segments.get');
-const backfillActivities = getFetcher<BackfillReport>('activities.backfill');
+const getPlaces = getFetcher<Record<string, SegmentPlace>>('places.get');
 
 const QUARTER_HOUR_MS = 15 * 60000;
 // Between two calls that found something to read.
@@ -25,7 +26,13 @@ const untilNextQuarter = (now = Date.now()): number => QUARTER_HOUR_MS - (now % 
  */
 const useSegments = () => {
   const queryClient = useQueryClient();
-  const {data: segments = [], isPending, isError} = useQuery({queryKey: ['segments'], queryFn: getSegments});
+  const {data: stored = [], isPending, isError} = useQuery({queryKey: ['segments'], queryFn: getSegments});
+  const {data: places} = useQuery({queryKey: ['places'], queryFn: getPlaces});
+  // Each segment with the rider's place on it, when it was read from Strava's page.
+  const segments = useMemo(
+    () => stored.map(segment => ({...segment, place: places?.[segment.id] ?? null})),
+    [stored, places],
+  );
   const [fill, setFill] = useState<SegmentsFill | null>(null);
 
   useEffect(() => {
@@ -37,7 +44,7 @@ const useSegments = () => {
       while (!stopped) {
         let report: BackfillReport;
         try {
-          report = await backfillActivities();
+          report = await backfillOnce();
         } catch {
           // No network, or logged out: the next visit carries on.
           return;

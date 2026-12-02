@@ -23,7 +23,9 @@ const OVERLAP_SECONDS = 30 * 86400;
 // activities whose normalized power has been worked out (0 for those without power data), and
 // club the calendar read from the club's website, segments the segments ridden, for the KOM hunt.
 const SERVER_NAMES = ['activities', 'details', 'sync', 'power', 'club', SEGMENTS];
-const RIDER_NAMES = ['events', 'labels', 'ftp_tests', 'expenses', 'settings'];
+// places: the rider's place on a segment, as Strava's own segment page says it (apps get none
+// beyond the top 10), noted from there.
+const RIDER_NAMES = ['events', 'labels', 'ftp_tests', 'expenses', 'settings', 'places'];
 // Data from features that are gone, still removed when a rider disconnects.
 const RETIRED_NAMES = ['check_ins'];
 // Server data the browser never reads directly: a merge waiting for its parts to be deleted, with
