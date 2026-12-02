@@ -361,8 +361,8 @@ them.
   first; one Strava no longer has is dropped.
 - **Filling in**: activities stored before the hunt hold no efforts, so each is read from Strava
   again, newest first (indoor, virtual and typed-in ones are skipped). This rides on the backfill
-  (11.3), 6 activities and 18 fastest times per call, within half of Strava's limit: about 500
-  reads a day, so a long history takes a week or two. While the page is open it keeps asking,
+  (11.3), 6 activities and 18 fastest times per call, within 90% of Strava's limit: about 900
+  reads a day, so a long history takes about a week. While the page is open it keeps asking,
   shows what is left, and waits for the next quarter hour when the limit has no room.
 
 ---
@@ -641,8 +641,8 @@ stored with number ids are read back with string ids.
   hunt (7.5).
 - Strava's read limit is shared by every rider of the app (100 calls per 15 minutes and
   1000 a day, twice that after the upgrade to 10 athletes). The server records the usage
-  Strava reports; the details and power backfill stop at half of either window, which
-  leaves the rest for visits and the webhook.
+  Strava reports; the backfill (details, power, the KOM hunt) stops at 90% of either window,
+  which leaves the rest for visits and the webhook.
 
 ### 11.4 Webhook
 Strava calls it when an activity is created, changed or deleted, and when a rider

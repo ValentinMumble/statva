@@ -194,17 +194,17 @@ describe('the segments of the KOM hunt', () => {
     expect(fake.read('athlete:42:segment-due')['7']).toBeUndefined();
   });
 
-  it('stops at half the shared rate limit, and says what is left', async () => {
+  it('stops at 90% of the shared rate limit, and says what is left', async () => {
     const fake = install();
     fake.login('42');
     fake.strava.activities = [ride(1001, [effort(7, 300), effort(8, 100), effort(9, 50)])];
     fake.strava.segments = {'7': {xoms: {kom: '4:10'}}, '8': {xoms: {kom: '1:35'}}, '9': {xoms: {kom: '45s'}}};
     await refreshActivity('42', '1001');
-    fake.strava.usage = {short: 49, daily: 100};
+    fake.strava.usage = {short: 89, daily: 100};
 
     const report = await backfillSegments('42');
 
-    // It goes by what Strava last reported: 49 then 50 of 100, where it stops.
+    // It goes by what Strava last reported: 89 then 90 of 100, where it stops.
     expect(report).toMatchObject({komsLeft: 1, limited: false});
   });
 
