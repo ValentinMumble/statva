@@ -8,8 +8,8 @@ import {RIDER_NAMES, SERVER_NAMES} from './_lib/sync.js';
 // A function response is capped at 4.5 MB, and the activity data is bigger, so large
 // hashes are read a page at a time, the pages all at once. Page sizes follow the largest
 // entries: summaries stay under 3.5 KB (450 is under 1.6 MB), details are mostly under
-// 10 KB (150 is about 1.5 MB).
-const PAGE_SIZES: Record<string, number> = {activities: 450, details: 150};
+// 10 KB (150 is about 1.5 MB), segments are about 0.4 KB (2500 is about 1 MB).
+const PAGE_SIZES: Record<string, number> = {activities: 450, details: 150, segments: 2500};
 const PAGE_SIZE = 150;
 
 type Command =

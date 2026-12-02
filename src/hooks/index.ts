@@ -7,5 +7,6 @@ export * from './useExpenses';
 export * from './useFetcher';
 export * from './useFtp';
 export * from './useLabels';
+export * from './useSegments';
 export * from './useSession';
 export * from './useSettings';

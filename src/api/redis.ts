@@ -1,4 +1,4 @@
-import {BikeExpense, Event, FTPTest, Labels, Settings} from '../models';
+import {BikeExpense, Event, FTPTest, Labels, Segment, Settings} from '../models';
 import {call, readJson} from './http';
 import {NotLoggedInError} from './strava';
 import {Activity, DetailedActivity} from '../models/strava';
@@ -12,6 +12,8 @@ enum Key {
   ACTIVITIES = 'activities',
   DETAILS = 'details',
   EXPENSES = 'expenses',
+  // The segments ridden, for the KOM hunt: written by the server only, from Strava.
+  SEGMENTS = 'segments',
   SETTINGS = 'settings',
 }
 
@@ -128,6 +130,9 @@ const getSomeDetails = async (ids: string[]): Promise<Record<string, DetailedAct
 const getActivitySummaries = async (onPage?: (sofar: Activity[]) => void): Promise<Activity[]> =>
   Object.values(await client().readAll<Activity>(Key.ACTIVITIES, sofar => onPage?.(Object.values(sofar))));
 
+/** The segments the rider has ridden, with their best time and the fastest one known. */
+const getSegments = async (): Promise<Segment[]> => Object.values(await client().readAll<Segment>(Key.SEGMENTS));
+
 const getSettings = async (): Promise<Partial<Settings> | null> =>
   await client().hgetall<Partial<Settings>>(Key.SETTINGS);
 
@@ -166,6 +171,7 @@ export {
   getExpenses,
   getFTPTests,
   getLabels,
+  getSegments,
   getSettings,
   setSetting,
   upsertEvent,

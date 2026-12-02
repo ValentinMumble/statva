@@ -1,0 +1,339 @@
+import {StravaActivity, StravaSegmentEffort} from './activities.js';
+import {canBackfill, readUsage} from './budget.js';
+import {athleteKey} from './keys.js';
+import {redis} from './redis.js';
+import {stravaGet} from './strava.js';
+import {newestFirst, readStravaJson} from './strava-ids.js';
+
+/**
+ * The segments a rider has ridden, for the KOM hunt: their best time on each, from the segment
+ * efforts of their activities, and the fastest time anyone set (the KOM, or the QOM for a woman),
+ * read from Strava one segment at a time. Strava gives apps no leaderboard, so there is no place
+ * beyond the top 10 an effort may have landed in: the gap to the fastest time is what tells how
+ * close a segment is.
+ */
+
+// Three hashes per rider: the segments themselves (the browser reads them), the activities whose
+// efforts were read, and when each segment's fastest time is next due to be read.
+const SEGMENTS = 'segments';
+const READ_ACTIVITIES = 'segment-activities';
+const DUE = 'segment-due';
+
+// One Strava read each, so a few per backfill call: more segments than activities.
+const ACTIVITIES_PER_CALL = 6;
+const KOMS_PER_CALL = 18;
+// Stored summaries checked at once for activities that cannot have segments.
+const SKIP_BATCH = 50;
+
+const DAY_MS = 86400000;
+// A segment within reach is read again each month, as its fastest time may fall; the others
+// three times a year.
+const CLOSE_GAP = 0.15;
+const CLOSE_AGAIN_MS = 30 * DAY_MS;
+const FAR_AGAIN_MS = 120 * DAY_MS;
+// New segments are read as soon as there is room: those with a top 10 place first.
+const DUE_FIRST = 0;
+const DUE_NOW = 1;
+
+type StoredSegment = {
+  id: string;
+  name: string;
+  // Strava's activity type of the segment: Ride, Run...
+  sport: string;
+  distance: number;
+  grade: number;
+  climb: number;
+  start: number[];
+  end: number[];
+  city: string | null;
+  // The rider's best time (s), the day they set it and the activity it was in.
+  best: number;
+  bestDate: string;
+  bestActivity: string;
+  tries: number;
+  // Their best place when an effort landed in the top 10.
+  rank: number | null;
+  // The fastest time anyone set (s) and when Statva read it; null until then, or when Strava
+  // ranks nobody on the segment.
+  kom: number | null;
+  komAt: number | null;
+  // How many people rode it, and how many times in all.
+  athletes: number | null;
+  efforts: number | null;
+};
+
+type SegmentsReport = {activitiesLeft: number; komsLeft: number; changed: boolean; limited: boolean};
+
+/** A time as Strava writes it on a segment: "43s", "7:05" or "1:02:03", in seconds. */
+const secondsOf = (text: unknown): number | null => {
+  if ('string' !== typeof text) return null;
+
+  const alone = text.trim().match(/^(\d+)\s*s$/);
+  if (null !== alone) return Number(alone[1]);
+
+  const parts = text.trim().split(':').map(Number);
+  if (parts.length < 2 || 3 < parts.length || parts.some(part => !Number.isInteger(part) || part < 0)) return null;
+
+  return parts.reduce((total, part) => total * 60 + part, 0);
+};
+
+type SegmentVisit = {effort: StravaSegmentEffort; count: number; rank: number | null};
+
+const bestRank = (first: number | null, second: number | null): number | null =>
+  null === first ? second : null === second ? first : Math.min(first, second);
+
+/** An activity's efforts by segment: the fastest one, how many, and the best place among them. */
+const visitsOf = (detail: StravaActivity): Map<string, SegmentVisit> => {
+  const visits = new Map<string, SegmentVisit>();
+
+  for (const effort of detail.segment_efforts ?? []) {
+    const {segment, elapsed_time: time} = effort;
+    // Strava ranks nobody on a segment flagged as hazardous.
+    if (undefined === segment || !Number.isFinite(time) || segment.hazardous) continue;
+
+    const id = String(segment.id);
+    const before = visits.get(id);
+    const fastest = undefined === before || (time as number) < (before.effort.elapsed_time as number);
+    visits.set(id, {
+      effort: fastest ? effort : (before as SegmentVisit).effort,
+      count: (before?.count ?? 0) + 1,
+      rank: bestRank(before?.rank ?? null, effort.kom_rank ?? null),
+    });
+  }
+
+  return visits;
+};
+
+/**
+ * Notes what an activity's segment efforts say: new segments, a better time, a top 10 place, one
+ * more try. Reading the same activity again changes nothing but a better time.
+ */
+const foldEfforts = async (athleteId: string, detail: StravaActivity): Promise<number> => {
+  const readKey = athleteKey(athleteId, READ_ACTIVITIES);
+  const firstRead = null === (await redis().hget(readKey, detail.id));
+  await redis().hset(readKey, {[detail.id]: 1});
+
+  const visits = visitsOf(detail);
+  if (0 === visits.size) return 0;
+
+  const segmentsKey = athleteKey(athleteId, SEGMENTS);
+  const stored = (await redis().hmget<Record<string, StoredSegment | null>>(segmentsKey, ...visits.keys())) ?? {};
+  const changed: Record<string, StoredSegment> = {};
+  const due: Record<string, number> = {};
+
+  for (const [id, {effort, count, rank}] of visits) {
+    const before = stored[id] ?? null;
+    const time = effort.elapsed_time as number;
+    const improved = null === before || time < before.best;
+    const tries = (before?.tries ?? 0) + (firstRead ? count : 0);
+    const place = bestRank(before?.rank ?? null, rank);
+
+    if (null !== before && !improved && tries === before.tries && place === before.rank) continue;
+
+    const {segment} = effort;
+    changed[id] = {
+      id,
+      name: segment?.name ?? before?.name ?? '',
+      sport: segment?.activity_type ?? before?.sport ?? '',
+      distance: segment?.distance ?? before?.distance ?? 0,
+      grade: segment?.average_grade ?? before?.grade ?? 0,
+      climb: segment?.climb_category ?? before?.climb ?? 0,
+      start: segment?.start_latlng ?? before?.start ?? [],
+      end: segment?.end_latlng ?? before?.end ?? [],
+      city: segment?.city ?? before?.city ?? null,
+      best: null === before || improved ? time : before.best,
+      bestDate:
+        null === before || improved
+          ? String(effort.start_date_local ?? detail.start_date).slice(0, 10)
+          : before.bestDate,
+      bestActivity: null === before || improved ? detail.id : before.bestActivity,
+      tries,
+      rank: place,
+      kom: before?.kom ?? null,
+      komAt: before?.komAt ?? null,
+      athletes: before?.athletes ?? null,
+      efforts: before?.efforts ?? null,
+    };
+    // A better time may have taken the record: read it again soon.
+    if (null === before) due[id] = null === place ? DUE_NOW : DUE_FIRST;
+    else if (improved) due[id] = DUE_NOW;
+  }
+
+  if (0 < Object.keys(changed).length) await redis().hset(segmentsKey, changed);
+  if (0 < Object.keys(due).length) await redis().hset(athleteKey(athleteId, DUE), due);
+
+  return Object.keys(changed).length;
+};
+
+/** Activities with details whose efforts were never read, newest first. */
+const unreadActivities = async (athleteId: string): Promise<string[]> => {
+  const details = (await redis().hkeys(athleteKey(athleteId, 'details'))).map(String);
+  const read = new Set((await redis().hkeys(athleteKey(athleteId, READ_ACTIVITIES))).map(String));
+
+  return details.filter(id => !read.has(id)).sort(newestFirst);
+};
+
+/** Whether an activity can have segment efforts: recorded outside, over some distance. One with no summary is asked for. */
+const canHaveEfforts = (summary: StravaActivity | null | undefined): boolean =>
+  null == summary ||
+  (!summary.trainer && !summary.manual && 'VirtualRide' !== summary.sport_type && 0 < Number(summary.distance));
+
+/**
+ * Reads the segment efforts of activities stored before Statva kept them, a few per call: the
+ * stored details hold no efforts, so each is read from Strava again. Those that cannot have any
+ * (indoors, typed in by hand) are noted at once.
+ */
+const readOlderActivities = async (athleteId: string): Promise<{left: number; changed: boolean; limited: boolean}> => {
+  const pending = await unreadActivities(athleteId);
+  let read = 0;
+  let done = 0;
+  let changed = false;
+
+  for (let start = 0; start < pending.length && read < ACTIVITIES_PER_CALL; start += SKIP_BATCH) {
+    const ids = pending.slice(start, start + SKIP_BATCH);
+    const summaries =
+      (await redis().hmget<Record<string, StravaActivity | null>>(athleteKey(athleteId, 'activities'), ...ids)) ?? {};
+    const without = ids.filter(id => !canHaveEfforts(summaries[id]));
+
+    if (0 < without.length) {
+      await redis().hset(athleteKey(athleteId, READ_ACTIVITIES), Object.fromEntries(without.map(id => [id, 1])));
+      done += without.length;
+    }
+
+    for (const id of ids.filter(id => canHaveEfforts(summaries[id]))) {
+      if (read >= ACTIVITIES_PER_CALL || !canBackfill(await readUsage()))
+        return {left: pending.length - done, changed, limited: false};
+
+      const response = await stravaGet(athleteId, `activities/${id}`);
+      if (429 === response.status) return {left: pending.length - done, changed, limited: true};
+      // An activity Strava no longer has is not asked for again; one it cannot send now waits
+      // for a later call.
+      if (404 === response.status) await redis().hset(athleteKey(athleteId, READ_ACTIVITIES), {[id]: 1});
+      else if (response.ok)
+        changed = 0 < (await foldEfforts(athleteId, await readStravaJson<StravaActivity>(response))) || changed;
+
+      read++;
+      if (response.ok || 404 === response.status) done++;
+    }
+  }
+
+  return {left: pending.length - done, changed, limited: false};
+};
+
+type StravaSegment = {
+  name?: string;
+  xoms?: {kom?: string; qom?: string};
+  athlete_count?: number;
+  effort_count?: number;
+  athlete_segment_stats?: {
+    pr_elapsed_time?: number | null;
+    pr_date?: string | null;
+    pr_activity_id_str?: string | null;
+    effort_count?: number;
+  };
+};
+
+/** A stored segment with what Strava says of it now: the fastest time, and the rider's own best. */
+const withRecord = (
+  segment: StoredSegment,
+  fresh: StravaSegment,
+  record: 'kom' | 'qom',
+  now: number,
+): StoredSegment => {
+  const stats = fresh.athlete_segment_stats ?? {};
+  // Strava's own count of the rider's best is the one to trust, when it gives one.
+  const best = Number.isFinite(stats.pr_elapsed_time) ? (stats.pr_elapsed_time as number) : segment.best;
+
+  return {
+    ...segment,
+    name: fresh.name ?? segment.name,
+    best,
+    bestDate: best === stats.pr_elapsed_time && stats.pr_date ? stats.pr_date : segment.bestDate,
+    bestActivity:
+      best === stats.pr_elapsed_time && stats.pr_activity_id_str ? stats.pr_activity_id_str : segment.bestActivity,
+    tries: stats.effort_count ?? segment.tries,
+    kom: secondsOf(fresh.xoms?.[record]),
+    komAt: now,
+    athletes: fresh.athlete_count ?? null,
+    efforts: fresh.effort_count ?? null,
+  };
+};
+
+/** When to read a segment's fastest time again: sooner when the rider is close to it. */
+const nextDue = ({best, kom}: StoredSegment, now: number): number =>
+  now + (null !== kom && best <= kom * (1 + CLOSE_GAP) ? CLOSE_AGAIN_MS : FAR_AGAIN_MS);
+
+/** The segments whose fastest time is due to be read, the most pressing first. */
+const dueSegments = async (athleteId: string, now: number): Promise<string[]> =>
+  Object.entries((await redis().hgetall<Record<string, number>>(athleteKey(athleteId, DUE))) ?? {})
+    .filter(([, at]) => Number(at) <= now)
+    .sort(([, first], [, second]) => Number(first) - Number(second))
+    .map(([id]) => id);
+
+/** Reads the fastest time of the segments due for it, a few per call. */
+const readRecords = async (
+  athleteId: string,
+  due: string[],
+  now: number,
+): Promise<{left: number; changed: boolean; limited: boolean}> => {
+  const dueKey = athleteKey(athleteId, DUE);
+  const segmentsKey = athleteKey(athleteId, SEGMENTS);
+  const ids = due.slice(0, KOMS_PER_CALL);
+  if (0 === ids.length) return {left: 0, changed: false, limited: false};
+
+  const profile = await redis().get<{sex?: string}>(athleteKey(athleteId, 'profile'));
+  const record = 'F' === profile?.sex ? 'qom' : 'kom';
+  const stored = (await redis().hmget<Record<string, StoredSegment | null>>(segmentsKey, ...ids)) ?? {};
+  let done = 0;
+
+  for (const id of ids) {
+    const segment = stored[id] ?? null;
+    if (null === segment) {
+      await redis().hdel(dueKey, id);
+      done++;
+      continue;
+    }
+    if (!canBackfill(await readUsage())) return {left: due.length - done, changed: 0 < done, limited: false};
+
+    const response = await stravaGet(athleteId, `segments/${id}`);
+    if (429 === response.status) return {left: due.length - done, changed: 0 < done, limited: true};
+
+    if (404 === response.status) {
+      // A segment its maker deleted.
+      await redis().hdel(segmentsKey, id);
+      await redis().hdel(dueKey, id);
+    } else if (response.ok) {
+      const updated = withRecord(segment, await readStravaJson<StravaSegment>(response), record, now);
+      await redis().hset(segmentsKey, {[id]: updated});
+      await redis().hset(dueKey, {[id]: nextDue(updated, now)});
+    } else {
+      // Strava could not say now: asked again tomorrow.
+      await redis().hset(dueKey, {[id]: now + DAY_MS});
+    }
+    done++;
+  }
+
+  return {left: due.length - done, changed: 0 < done, limited: false};
+};
+
+/**
+ * Fills in the KOM hunt, a little per call, while the shared rate limit has room: the efforts of
+ * older activities first, then the fastest times of the segments found.
+ */
+const backfillSegments = async (athleteId: string, now = Date.now()): Promise<SegmentsReport> => {
+  const activities = await readOlderActivities(athleteId);
+  const due = await dueSegments(athleteId, now);
+  const records = activities.limited
+    ? {left: due.length, changed: false, limited: true}
+    : await readRecords(athleteId, due, now);
+
+  return {
+    activitiesLeft: activities.left,
+    komsLeft: records.left,
+    changed: activities.changed || records.changed,
+    limited: activities.limited || records.limited,
+  };
+};
+
+export {backfillSegments, foldEfforts, READ_ACTIVITIES, DUE as SEGMENTS_DUE, secondsOf, SEGMENTS};
+export type {SegmentsReport, StoredSegment};

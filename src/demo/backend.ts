@@ -16,6 +16,7 @@ import {UploadRefusedError} from '../api/strava';
 import {Activity, DetailedActivity} from '../models/strava';
 import {compareIds} from '../models/strava-id';
 import {DEMO_CLUB, DEMO_FINISHES, DemoData, demoStreams, generateDemo} from './generate';
+import {demoSegments} from './segments';
 
 /**
  * The demo's stand-in for the server: the same calls as the real fetchers, answered
@@ -75,7 +76,15 @@ const demoBackend = {
   getAthlete: () => answer(demo().athlete),
   getActivities: () => answer(demo().activities),
   sync: () => answer({added: 0, historyDone: true, detailIds: [], limited: false}),
-  backfill: () => answer({detailIds: [], detailsMissing: 0, powerFetched: 0, limited: false}),
+  backfill: () =>
+    answer({
+      detailIds: [],
+      detailsMissing: 0,
+      powerFetched: 0,
+      segments: {activitiesLeft: 0, komsLeft: 0, changed: false, limited: false},
+      limited: false,
+    }),
+  getSegments: () => answer(demoSegments(demo().activities)),
   refreshActivity: (id: string) => answer(demo().details[id]),
   renameActivity: async (id: string, name: string) => {
     demo().activities = demo().activities.map(activity => (activity.id === id ? {...activity, name} : activity));

@@ -6,6 +6,9 @@ import {USAGE_KEY} from './keys.js';
 // for visits, webhooks and v1 while it still runs.
 const BACKFILL_SHARE = 0.5;
 
+/** Thrown when Strava answers 429: the caller stops and tries again later. */
+class RateLimitedError extends Error {}
+
 type Usage = {short: number; shortLimit: number; daily: number; dailyLimit: number; at: number};
 
 const QUARTER_HOUR_MS = 15 * 60 * 1000;
@@ -34,5 +37,5 @@ const canBackfill = (usage: Usage | null, now = Date.now()): boolean => {
 
 const readUsage = async (): Promise<Usage | null> => await redis().get<Usage>(USAGE_KEY);
 
-export {canBackfill, readUsage, recordUsage};
+export {canBackfill, RateLimitedError, readUsage, recordUsage};
 export type {Usage};

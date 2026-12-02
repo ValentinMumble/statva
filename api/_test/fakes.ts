@@ -22,6 +22,8 @@ type FakeStrava = {
   // Files uploaded, with their form fields; an error makes Strava refuse the next ones.
   uploads: Record<string, string>[];
   uploadError: string | null;
+  // Segments by id, as Strava sends one: its fastest times, and the rider's own best.
+  segments: Record<string, Record<string, unknown>>;
 };
 
 // A publication on the fake club site, as its API sends it (only what the calendar reads).
@@ -68,6 +70,7 @@ const install = () => {
     ignoredFields: [],
     uploads: [],
     uploadError: null,
+    segments: {},
   };
 
   Object.assign(process.env, ENV);
@@ -145,6 +148,12 @@ const install = () => {
       }
       const page = Number(url.searchParams.get('page') ?? 1);
       return respond(strava.activities.slice((page - 1) * perPage, page * perPage));
+    }
+
+    const segment = url.pathname.match(/^\/api\/v3\/segments\/(\d+)$/);
+    if (null !== segment) {
+      const found = strava.segments[segment[1]];
+      return undefined === found ? respond({message: 'Record Not Found'}, 404) : respond(found);
     }
 
     const streams = url.pathname.match(/^\/api\/v3\/activities\/(\d+)\/streams$/);
