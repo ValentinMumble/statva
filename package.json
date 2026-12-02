@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:real": "node scripts/dev-real.mjs",
     "build": "tsc && tsc -p api && vite build",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0 && npm run format:check",
     "format": "prettier --write \"src/**/*.{ts,tsx}\" sw/sw.js \"api/**/*.ts\" \"scripts/**/*.mjs\" \"test/*.ts\" index.html vite.config.ts jest.config.ts eslint.config.js",

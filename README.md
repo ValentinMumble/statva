@@ -113,12 +113,15 @@ npm run dev
 
 The dev server runs on the demo data, so it needs no account and no keys. Shared rides
 (`/w/<id>`) open there too, read from statva.vumble.dev (`server.proxy` in `vite.config.ts`). To work against
-your real data, run the server functions too with the Vercel CLI and `VITE_REAL_DATA=1`
-in `.env.local`:
+your real data, run the page and the server functions together, then log in with Strava on the
+page (it needs the Vercel CLI linked to your project, and your keys in `.env.local`):
 
 ```bash
-npx vercel dev
+npm run dev:real
 ```
+
+Sessions are signed with a secret made on the first run (`.session-secret.local`, never
+committed). What you change there changes your real data.
 
 Checks (`lint` also checks the layout with Prettier; `npm run format` fixes it):
 

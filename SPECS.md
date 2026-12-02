@@ -695,7 +695,8 @@ None is needed to run the app: the server fills in details and power data on its
 Two years of made-up riding with bikes, parts, FTP tests, expenses and a club. Dates follow
 today and the same day gives the same data. A stand-in for the server answers from memory,
 so anything logged lasts until a reload. Visitors enter it from the login screen; local
-development runs on it unless `VITE_REAL_DATA=1` (then `vercel dev` serves the API).
+development runs on it, or on the real data with `npm run dev:real` (the page and the server
+functions together, through the Vercel CLI).
 
 ---
 
