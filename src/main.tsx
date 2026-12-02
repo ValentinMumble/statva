@@ -11,6 +11,7 @@ import {ActivityPage} from './app/pages/ActivityPage';
 import {BikePage, OldBikeLink} from './app/pages/BikePage';
 import {ClubPage} from './app/pages/ClubPage';
 import {HomePage} from './app/pages/HomePage';
+import {KomsPage} from './app/pages/KomsPage';
 import {RecordsPage} from './app/pages/RecordsPage';
 import {RideWeatherPage} from './app/pages/RideWeatherPage';
 import {SharedRidePage} from './app/pages/SharedRidePage';
@@ -138,6 +139,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route path="bike/:bikeId?" element={<OldBikeLink />} />
               <Route path="stats" element={<StatsPage />} />
               <Route path="records" element={<RecordsPage />} />
+              <Route path="koms" element={<KomsPage />} />
               <Route path="weather" element={<RideWeatherPage />} />
               <Route path="club" element={<ClubPage />} />
               <Route path="settings" element={<SettingsPage />} />

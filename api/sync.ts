@@ -8,6 +8,9 @@ import {backfillActivities, syncActivities} from './_lib/sync.js';
  * app calls it after a sync without waiting for it, as it takes a while (one Strava read per
  * activity). One function for both, as the Hobby plan allows 12 per deployment.
  */
+// A backfill makes a few dozen Strava reads in a row: more than the default time allows.
+export const maxDuration = 60;
+
 export const POST = async (request: Request): Promise<Response> => {
   const athleteId = readSession(request);
 

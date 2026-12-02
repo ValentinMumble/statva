@@ -19,6 +19,7 @@ personal (bikes, goals, heart rate, club) is a setting, not part of the code.
 | Gear | `/gear/:bikeId?` | One bike's parts, history, charts and running costs, and running shoes (old `/bike` links redirect) |
 | Stats | `/stats` | Totals per sport and period, and charts in tabs |
 | Records | `/records` | All-time numbers, year in review, streaks, explorer map, hall of fame |
+| KOM hunt | `/koms` | The segments ridden, the closest to their fastest time first |
 | Ride weather | `/weather` | The forecast along a planned route, at your pace, with head and tail wind |
 | Shared ride | `/w/:id` | A ride shared from Ride weather, for anyone with the link, no login |
 | Club | `/club` | Everything about the club rides (only with a club set, named after the club) |
@@ -32,7 +33,7 @@ On a computer, a sidebar holds the pages, **Refresh**, **Log an event** (a wrenc
 account row (log out, or leave the demo). On a phone, a header shows the page title (on Home,
 "Statva" with the rider's Eddington number beside it, a small orange route icon and
 "85") with
-Records, Club, Settings, Refresh and Log icons, and a floating tab bar in the style of iOS
+Records, KOM hunt, Club, Settings, Refresh and Log icons, and a floating tab bar in the style of iOS
 Liquid Glass (a frosted, see-through capsule) holds Home, Activities, Ride weather, Gear and
 Stats; a swipe left or right on one of their pages opens the next or previous tab: the page
 follows the finger, then slides out as the next one slides in, as in Tillroll (no motion
@@ -331,6 +332,41 @@ you like. An activity whose details are not stored yet does not count.
 
 ---
 
+## 7.5 KOM hunt
+
+The segments the rider has done, to find the records within reach. Strava gives apps no
+leaderboard, so there is no place beyond the top 10 an effort may land in: the gap between the
+rider's best time and the fastest time anyone set (the KOM, the QOM for a woman) is what ranks
+them.
+
+- **At a glance**: records held, segments within 5% and within 10% of the fastest time, and
+  how many segments there are (with how many have their fastest time read, while it fills).
+- **The list**, the closest first: name (opens the segment on Strava) with a climb, flat or
+  descent icon (2% either way is flat) and the rider's best place when an effort landed in the
+  top 10; town, length, grade, tries, how many people did it; the gap in time and as a share of
+  the record (green within 5%, orange within 10%); the rider's best (opens that activity) against
+  the fastest time, and for rides the two speeds. 50 rows, then "Show more".
+- **Filters**, kept on the device: climbs, flat or descents (all shown by default), sport (when
+  there is more than one), length (under 1 km, 1 to 5 km, over 5 km), "100 people or more" (a
+  record means little where few went), and "Records I hold", which lists those alone. Order:
+  closest in %, closest in seconds, or most ridden.
+- **The map**: the 60 closest of the list, a dot where each starts (same colours) and a line to
+  where it ends; a dot's popup gives the gap and the link.
+- **Where it comes from**: each activity's details list its segment efforts; Statva keeps, per
+  segment, the best time, the day and activity it was set in, the tries and a top 10 place
+  (segments Strava flags as hazardous are left out, as it ranks nobody there). The fastest time
+  is one Strava read per segment, which also gives how many people did it and the rider's own
+  best and tries as Strava counts them (these win). A segment within 15% is read again after
+  30 days, the others after 120, a new or improved one as soon as there is room, top 10 places
+  first; one Strava no longer has is dropped.
+- **Filling in**: activities stored before the hunt hold no efforts, so each is read from Strava
+  again, newest first (indoor, virtual and typed-in ones are skipped). This rides on the backfill
+  (11.3), 6 activities and 18 fastest times per call, within half of Strava's limit: about 500
+  reads a day, so a long history takes a week or two. While the page is open it keeps asking,
+  shows what is left, and waits for the next quarter hour when the limit has no room.
+
+---
+
 ## 8. Training calculations
 
 - **FTP tests**: date, weight, FTP. The FTP at a date is the latest test before it.
@@ -560,7 +596,7 @@ shared ride need a session.
 | `GET /api/strava` | Call Strava for the rider, on a short list of allowed paths; the profile is kept and served when Strava does not answer |
 | `POST /api/store` | Read and write the rider's own data |
 | `POST /api/sync` | Bring the rider's stored activities up to date, quickly |
-| `POST /api/sync?step=backfill` | Fill in the details and power data of a few older activities |
+| `POST /api/sync?step=backfill` | Fill in the details and power data of a few older activities, then the KOM hunt's segments (7.5) |
 | `POST /api/activity?id=` | Fetch one activity again and store it |
 | `GET /api/activity?action=komoot`, `&id=` | The owner's planned Komoot tours, or one with its points (9.5) |
 | `GET /api/activity?action=gpx&id=` | A route of prendslaroue.fr's GPX tool, with its points, read from its GPX file (9.5) |
@@ -601,7 +637,8 @@ stored with number ids are read back with string ids.
   (which then finds nothing new) still shows at once.
 - After each sync the app asks for a backfill without waiting for it: the details of a
   few older activities (newest first) and the power data of a few that lack it. Its
-  details are merged in the same way when it ends.
+  details are merged in the same way when it ends. With room left, it then fills in the KOM
+  hunt (7.5).
 - Strava's read limit is shared by every rider of the app (100 calls per 15 minutes and
   1000 a day, twice that after the upgrade to 10 athletes). The server records the usage
   Strava reports; the details and power backfill stop at half of either window, which
@@ -633,12 +670,15 @@ adds that prefix itself, so no request can reach another rider's data or the tok
 | `sync` | History progress and the newest start time | server |
 | `power` | Activities whose power is worked out (0 without a power meter) | server |
 | `club` | The club's calendar read from its website, and when it was read | server |
+| `segments` | The segments ridden: best time, tries, fastest time known (7.5) | server |
 | `events`, `labels`, `ftp_tests`, `expenses`, `settings` | What the rider enters | rider |
 | `merge` | A merge Strava refused, with its file, until uploaded again or forgotten | server, never read by the browser |
 | `profile` | The rider's Strava profile (name, gear, FTP), as last read | server, served by `/api/strava` |
 | `ride-bookmarks` | The shared rides the rider bookmarked, by id | server, served by `/api/activity` |
+| `segment-activities`, `segment-due` | The activities whose efforts were read, and when each segment's fastest time is due | server only |
 
-The rider can read every name but the server-only `merge`, `profile` and `ride-bookmarks`,
+The rider can read every name but the server-only `merge`, `profile`, `ride-bookmarks`,
+`segment-activities` and `segment-due`,
 and write only their own five. Shared keys:
 `strava_tokens` (every rider's tokens, never reachable from the browser),
 `strava:usage` (the app's rate limit usage), `ride-share:<id>` (a ride shared by link and
@@ -692,7 +732,8 @@ None is needed to run the app: the server fills in details and power data on its
 
 ## 12. Demo mode
 
-Two years of made-up riding with bikes, parts, FTP tests, expenses and a club. Dates follow
+Two years of made-up riding with bikes, parts, FTP tests, expenses, a club and 30 segments for
+the KOM hunt. Dates follow
 today and the same day gives the same data. A stand-in for the server answers from memory,
 so anything logged lasts until a reload. Visitors enter it from the login screen; local
 development runs on it, or on the real data with `npm run dev:real` (the page and the server

@@ -1,8 +1,28 @@
 // Strava objects are large and loosely typed here: only the fields Statva touches are named.
+// A segment effort as a detailed activity lists it: the time, the place when in the top 10, and
+// the segment ridden.
+type StravaSegmentEffort = {
+  kom_rank?: number | null;
+  elapsed_time?: number;
+  start_date_local?: string;
+  segment?: {
+    id: string;
+    name?: string;
+    activity_type?: string;
+    distance?: number;
+    average_grade?: number;
+    climb_category?: number;
+    start_latlng?: number[];
+    end_latlng?: number[];
+    city?: string | null;
+    hazardous?: boolean;
+  };
+};
+
 type StravaActivity = {
   id: string;
   start_date: string;
-  segment_efforts?: {kom_rank?: number | null}[];
+  segment_efforts?: StravaSegmentEffort[];
   map?: {id?: string; summary_polyline?: string; polyline?: string};
   [field: string]: unknown;
 };
@@ -46,4 +66,4 @@ const isStatvaUpload = (activity: StravaActivity): boolean =>
   String(activity.external_id ?? '').startsWith(UPLOAD_EXTERNAL_ID_PREFIX);
 
 export {cleanDetail, isStatvaUpload, summaryOf, UPLOAD_EXTERNAL_ID_PREFIX};
-export type {StravaActivity};
+export type {StravaActivity, StravaSegmentEffort};

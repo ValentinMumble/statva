@@ -20,6 +20,7 @@ export * from './merge';
 export * from './naming';
 export * from './parts';
 export * from './rider';
+export * from './segments';
 export * from './settings';
 export * from './shoes';
 export * from './club';

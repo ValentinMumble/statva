@@ -31,7 +31,16 @@ const fetchAthlete = (): Promise<Athlete> => strava<Athlete>('athlete');
 
 // detailIds: the activities whose details the call stored, for the app to fetch those alone.
 type SyncReport = {added: number; historyDone: boolean; detailIds: string[]; limited: boolean};
-type BackfillReport = {detailIds: string[]; detailsMissing: number; powerFetched: number; limited: boolean};
+// segments: how the KOM hunt's fill stands (activities and fastest times still to read), null
+// when the call stopped before it.
+type SegmentsProgress = {activitiesLeft: number; komsLeft: number; changed: boolean; limited: boolean};
+type BackfillReport = {
+  detailIds: string[];
+  detailsMissing: number;
+  powerFetched: number;
+  segments: SegmentsProgress | null;
+  limited: boolean;
+};
 
 const post = async <T>(url: string): Promise<T> => {
   const response = await call(url, {method: 'POST'});
@@ -175,4 +184,4 @@ export {
   refreshActivity,
   syncActivities,
 };
-export type {ActivityNote, ActivityPhoto, BackfillReport, SyncReport};
+export type {ActivityNote, ActivityPhoto, BackfillReport, SegmentsProgress, SyncReport};

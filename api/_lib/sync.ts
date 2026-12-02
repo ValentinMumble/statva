@@ -1,9 +1,10 @@
 import {cleanDetail, isStatvaUpload, StravaActivity, summaryOf} from './activities.js';
-import {canBackfill, readUsage} from './budget.js';
+import {canBackfill, RateLimitedError, readUsage} from './budget.js';
 import {athleteKey} from './keys.js';
 import {analysePower, PowerAnalysis, PowerStreams} from './power.js';
 import {redis} from './redis.js';
 import {RideRule, ruleUpdate, RuledActivity} from './rules.js';
+import {backfillSegments, foldEfforts, READ_ACTIVITIES, SEGMENTS, SEGMENTS_DUE, SegmentsReport} from './segments.js';
 import {stravaGet, stravaPut} from './strava.js';
 import {newestFirst, readStravaJson, withStringIds} from './strava-ids.js';
 
@@ -20,23 +21,30 @@ const OVERLAP_SECONDS = 30 * 86400;
 
 // Everything Statva keeps for a rider. These are only written by the server; power lists the
 // activities whose normalized power has been worked out (0 for those without power data), and
-// club the calendar read from the club's website.
-const SERVER_NAMES = ['activities', 'details', 'sync', 'power', 'club'];
+// club the calendar read from the club's website, segments the segments ridden, for the KOM hunt.
+const SERVER_NAMES = ['activities', 'details', 'sync', 'power', 'club', SEGMENTS];
 const RIDER_NAMES = ['events', 'labels', 'ftp_tests', 'expenses', 'settings'];
 // Data from features that are gone, still removed when a rider disconnects.
 const RETIRED_NAMES = ['check_ins'];
 // Server data the browser never reads directly: a merge waiting for its parts to be deleted, with
 // its file, the rider's Strava profile, served by /api/strava when Strava does not answer, and the
-// shared rides they bookmarked, served by /api/activity.
-const PRIVATE_NAMES = ['merge', 'profile', 'ride-bookmarks'];
+// shared rides they bookmarked, served by /api/activity, and the KOM hunt's bookkeeping (the
+// activities whose efforts were read, when each segment's fastest time is due).
+const PRIVATE_NAMES = ['merge', 'profile', 'ride-bookmarks', READ_ACTIVITIES, SEGMENTS_DUE];
 
 type SyncState = {nextPage: number; historyDone: boolean; newestStart: number};
 // What a sync brought in, quickly: new activities and their details (detailIds).
 type SyncReport = {added: number; historyDone: boolean; detailIds: string[]; limited: boolean};
-// What a backfill filled in, slowly: details and power data of older activities.
-type BackfillReport = {detailIds: string[]; detailsMissing: number; powerFetched: number; limited: boolean};
-
-class RateLimitedError extends Error {}
+// What a backfill filled in, slowly: details and power data of older activities, then the KOM
+// hunt's segments.
+type BackfillReport = {
+  detailIds: string[];
+  detailsMissing: number;
+  powerFetched: number;
+  // Null when the call stopped before reaching the segments.
+  segments: SegmentsReport | null;
+  limited: boolean;
+};
 
 /** Removes activities from what Statva stores: gone from Strava, or parts of a merge the rider deletes there next. */
 const forgetActivities = async (athleteId: string, ids: string[]): Promise<void> => {
@@ -124,6 +132,7 @@ const refreshActivity = async (athleteId: string, activityId: string): Promise<S
   const detail = await readStravaJson<StravaActivity>(response);
   await redis().hset(athleteKey(athleteId, 'activities'), {[activityId]: summaryOf(detail)});
   await storeDetail(athleteId, detail, await powerOf(athleteId, detail));
+  await foldEfforts(athleteId, detail);
 
   return detail;
 };
@@ -317,7 +326,8 @@ const syncActivities = async (athleteId: string): Promise<SyncReport> => {
 
 /**
  * Fills in what older activities still lack, a few per call, while the shared rate limit
- * has room: their details first, newest first, then their power data.
+ * has room: their details first, newest first, then their power data, then the segments of the
+ * KOM hunt.
  */
 const backfillActivities = async (athleteId: string): Promise<BackfillReport> => {
   const missing = await missingDetails(athleteId);
@@ -338,12 +348,14 @@ const backfillActivities = async (athleteId: string): Promise<BackfillReport> =>
 
   // Normalized power for activities stored before Statva worked it out, with what room is left.
   const power = limited ? {ids: [], limited: false} : await backfillPower(athleteId);
+  const segments = limited || power.limited ? null : await backfillSegments(athleteId);
 
   return {
     detailIds: [...detailIds, ...power.ids],
     detailsMissing: missing.length - detailIds.length,
     powerFetched: power.ids.length,
-    limited: limited || power.limited,
+    segments,
+    limited: limited || power.limited || Boolean(segments?.limited),
   };
 };
 
