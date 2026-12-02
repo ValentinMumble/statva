@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {
   Badge,
   Box,
@@ -18,7 +18,7 @@ import {LuCrown, LuMoveRight, LuTrendingDown, LuTrendingUp} from 'react-icons/lu
 import {CircleMarker, Popup} from 'react-leaflet';
 import {Link} from 'react-router';
 import {useLocalStorage} from 'usehooks-ts';
-import {SegmentedControl, Switch} from '../../components/ui';
+import {SegmentedControl, Switch, toaster} from '../../components/ui';
 import {useSegments, useSettings} from '../../hooks';
 import {SegmentsFill} from '../../hooks/useSegments';
 import {
@@ -26,6 +26,7 @@ import {
   HuntFilters,
   huntList,
   HuntSort,
+  NEAR_KM,
   ordinal,
   placeOf,
   POPULAR_ATHLETES,
@@ -37,6 +38,7 @@ import {
   speedOf,
   sportsOf,
   summarize,
+  townsOf,
 } from '../../models';
 import {Panel, Readout} from '../components/Panel';
 import {sportName} from '../components/sport';
@@ -52,6 +54,10 @@ const CLOSE = 0.05;
 const IN_SIGHT = 0.1;
 
 const ALL = 'all';
+// The "where" choice meaning around the rider's own position.
+const NEAR = 'near';
+// The towns with the most segments, in the "where" list.
+const TOWNS = 60;
 const NO_FILTERS: HuntFilters = {sport: null, terrain: null, length: null, popular: false, held: false};
 
 const TERRAIN_ICONS: Record<SegmentTerrain, IconType> = {
@@ -94,7 +100,8 @@ const fillNote = ({activities, fastestTimes, waiting}: SegmentsFill, locale: str
 };
 
 /** One segment: what it is, the rider's best against the fastest time, and the gap between them. */
-const SegmentRow = ({segment, locale}: {segment: Segment; locale: string}) => {
+// The gap is written with the figure the list is ordered by first: the share, unless it goes by seconds.
+const SegmentRow = ({segment, locale, sort}: {segment: Segment; locale: string; sort: HuntSort}) => {
   const gap = gapOf(segment);
   if (null === gap || null === segment.kom) return null;
 
@@ -135,7 +142,9 @@ const SegmentRow = ({segment, locale}: {segment: Segment; locale: string}) => {
               </Badge>
             )}
             <Text fontFamily="figure" fontWeight="semibold" color={gapColor(gap.share)}>
-              +{raceTime(gap.seconds)} · {percent(gap.share, locale)}
+              {'seconds' === sort
+                ? `+${raceTime(gap.seconds)} · ${percent(gap.share, locale)}`
+                : `${percent(gap.share, locale)} · +${raceTime(gap.seconds)}`}
             </Text>
           </HStack>
         )}
@@ -157,11 +166,22 @@ const SegmentRow = ({segment, locale}: {segment: Segment; locale: string}) => {
 };
 
 /** The closest segments on a map: a dot where each starts, a line to where it ends. */
-const HuntMap = ({segments, center, locale}: {segments: Segment[]; center: [number, number]; locale: string}) => {
+type HuntMapProps = {segments: Segment[]; center: [number, number]; locale: string; position: [number, number] | null};
+
+const HuntMap = ({segments, center, locale, position}: HuntMapProps) => {
   const placed = segments.filter(({start, end}) => 2 === start.length && 2 === end.length);
 
   return (
     <TrackMap tracks={placed.map(({start, end}) => [start, end])} center={center} showEnds={false} height="360px">
+      {null !== position && (
+        <CircleMarker
+          center={position}
+          radius={7}
+          pathOptions={{color: 'white', weight: 2, fillColor: '#3b82f6', fillOpacity: 1}}
+        >
+          <Popup>You are here</Popup>
+        </CircleMarker>
+      )}
       {placed.map(segment => {
         const gap = gapOf(segment);
         if (null === gap) return null;
@@ -202,13 +222,39 @@ const KomsPage = () => {
   const [filters, setFilters] = useLocalStorage<HuntFilters>('koms-filters', NO_FILTERS);
   const [sort, setSort] = useLocalStorage<HuntSort>('koms-sort', 'share');
   const [rows, setRows] = useState(ROWS);
+  // Where to hunt: anywhere, around the rider (their position is asked for then), or one town.
+  const [where, setWhere] = useLocalStorage<string>('koms-where', ALL);
+  const [position, setPosition] = useState<[number, number] | null>(null);
+
+  useEffect(() => {
+    if (NEAR !== where) return;
+    if (!('geolocation' in navigator)) {
+      setWhere(ALL);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      ({coords}) => setPosition([coords.latitude, coords.longitude]),
+      () => {
+        toaster.create({title: 'Your position could not be read', description: 'Showing every segment.'});
+        setWhere(ALL);
+      },
+    );
+  }, [where, setWhere]);
 
   const sports = useMemo(() => sportsOf(segments), [segments]);
+  const towns = useMemo(() => townsOf(segments).slice(0, TOWNS), [segments]);
   const summary = useMemo(() => summarize(segments), [segments]);
-  // A sport kept from before that no segment has any more shows them all.
+  // A sport or a town kept from before that no segment has any more shows them all.
+  const town = towns.some(({town: name}) => name === where) ? where : null;
   const active = useMemo(
-    () => ({...filters, sport: null !== filters.sport && sports.includes(filters.sport) ? filters.sport : null}),
-    [filters, sports],
+    () => ({
+      ...filters,
+      sport: null !== filters.sport && sports.includes(filters.sport) ? filters.sport : null,
+      town,
+      around: NEAR === where ? position : null,
+    }),
+    [filters, sports, town, where, position],
   );
   const list = useMemo(() => huntList(segments, active, sort), [segments, active, sort]);
   const change = (update: Partial<HuntFilters>) => {
@@ -301,6 +347,25 @@ const KomsPage = () => {
           )}
           <NativeSelect.Root size="sm" width="auto">
             <NativeSelect.Field
+              aria-label="Where"
+              value={NEAR === where ? NEAR : (town ?? ALL)}
+              onChange={({target}) => {
+                setWhere(target.value);
+                setRows(ROWS);
+              }}
+            >
+              <option value={ALL}>Anywhere</option>
+              <option value={NEAR}>Near me ({NEAR_KM} km)</option>
+              {towns.map(({town: name, count}) => (
+                <option key={name} value={name}>
+                  {name} ({number(count, locale)})
+                </option>
+              ))}
+            </NativeSelect.Field>
+            <NativeSelect.Indicator />
+          </NativeSelect.Root>
+          <NativeSelect.Root size="sm" width="auto">
+            <NativeSelect.Field
               aria-label="Length"
               value={active.length ?? ALL}
               onChange={({target}) => change({length: ALL === target.value ? null : (target.value as SegmentLength)})}
@@ -346,10 +411,15 @@ const KomsPage = () => {
           </Text>
         ) : (
           <>
-            <HuntMap segments={list.slice(0, ON_MAP)} center={mapCenter} locale={locale} />
+            <HuntMap
+              segments={list.slice(0, ON_MAP)}
+              center={mapCenter}
+              locale={locale}
+              position={NEAR === where ? position : null}
+            />
             <Box>
               {list.slice(0, rows).map(segment => (
-                <SegmentRow key={segment.id} segment={segment} locale={locale} />
+                <SegmentRow key={segment.id} segment={segment} locale={locale} sort={sort} />
               ))}
             </Box>
             {rows < list.length && (
