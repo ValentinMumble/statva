@@ -360,8 +360,8 @@ them.
   (segments Strava flags as hazardous are left out, as it ranks nobody there). The fastest time
   is one Strava read per segment, which also gives how many people did it and the rider's own
   best and tries as Strava counts them (these win). A segment within 15% is read again after
-  30 days, the others after 120, a new or improved one as soon as there is room, top 10 places
-  first; one Strava no longer has is dropped.
+  30 days, the others after 120, a new or improved one as soon as there is room: top 10 places
+  and better times first, then the segments ridden most often, down to those ridden once; one Strava no longer has is dropped.
 - **Places beyond the top 10**: Strava's API refuses apps the leaderboard, but its segment page
   tells a logged-in member their current place and out of how many. Statva shows a place noted
   from there (`places`, by segment id: place, out of how many, when read), which wins over the
