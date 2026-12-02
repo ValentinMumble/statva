@@ -7,6 +7,6 @@
   ],
   "rewrites": [
     {"source": "/api/auth/:step", "destination": "/api/auth?step=:step"},
-    {"source": "/((?!api/|assets/).*)", "destination": "/"}
+    {"source": "/((?!api/|assets/|src/|node_modules/|@).*)", "destination": "/"}
   ]
 }
