@@ -143,6 +143,41 @@ describe('the segments of the KOM hunt', () => {
     expect(fake.strava.calls).toEqual(['/api/v3/segments/8']);
   });
 
+  it('reads the segments ridden most often first, after the top 10 places', async () => {
+    const fake = install();
+    fake.login('42');
+    fake.strava.activities = [
+      ride(1003, [effort(7, 300), effort(8, 100), effort(9, 50, {kom_rank: 6})]),
+      ride(1002, [effort(8, 110)]),
+      ride(1001, [effort(8, 105), effort(10, 70), effort(10, 75)]),
+    ];
+    fake.strava.segments = Object.fromEntries(['7', '8', '9', '10'].map(id => [id, {xoms: {kom: '40s'}}]));
+    for (const id of ['1001', '1002', '1003']) await refreshActivity('42', id);
+    fake.strava.calls.length = 0;
+
+    await backfillSegments('42');
+
+    // A top 10 place, then 3 tries, 2 tries and 1.
+    expect(fake.strava.calls).toEqual(['9', '8', '10', '7'].map(id => `/api/v3/segments/${id}`));
+  });
+
+  it('puts the segments noted before there was an order in order, once', async () => {
+    const fake = install();
+    fake.login('42');
+    fake.strava.activities = [ride(1002, [effort(7, 300), effort(8, 100)]), ride(1001, [effort(8, 105)])];
+    fake.strava.segments = {'7': {xoms: {kom: '40s'}}, '8': {xoms: {kom: '40s'}}};
+    await refreshActivity('42', '1001');
+    await refreshActivity('42', '1002');
+    // As the first version left them: all due at the same time.
+    fake.run(['hset', 'athlete:42:segment-due', '7', '1', '8', '1']);
+    fake.strava.calls.length = 0;
+
+    await backfillSegments('42');
+
+    expect(fake.strava.calls).toEqual(['/api/v3/segments/8', '/api/v3/segments/7']);
+    expect(fake.read('athlete:42:sync').segmentOrder).toBe(2);
+  });
+
   it('reads the women’s record for a woman', async () => {
     const fake = install();
     fake.login('42');

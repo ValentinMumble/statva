@@ -31,9 +31,17 @@ const DAY_MS = 86400000;
 const CLOSE_GAP = 0.15;
 const CLOSE_AGAIN_MS = 30 * DAY_MS;
 const FAR_AGAIN_MS = 120 * DAY_MS;
-// New segments are read as soon as there is room: those with a top 10 place first.
+// A segment never read is due at once, and the due time doubles as its turn: a top 10 place or a
+// better time goes first, then the segments ridden most often (the rider's home roads, the ones
+// they can go back to), down to those ridden once.
 const DUE_FIRST = 0;
-const DUE_NOW = 1;
+const MOST_TRIES = 1000;
+// The order above replaced an arbitrary one: segments noted before it are put in order once.
+const ORDER = 2;
+const ORDER_FIELD = 'segmentOrder';
+
+const firstDue = (tries: number, rank: number | null): number =>
+  null !== rank ? DUE_FIRST : 1 - Math.min(tries, MOST_TRIES - 1) / MOST_TRIES;
 
 type StoredSegment = {
   id: string;
@@ -154,9 +162,10 @@ const foldEfforts = async (athleteId: string, detail: StravaActivity): Promise<n
       athletes: before?.athletes ?? null,
       efforts: before?.efforts ?? null,
     };
-    // A better time may have taken the record: read it again soon.
-    if (null === before) due[id] = null === place ? DUE_NOW : DUE_FIRST;
-    else if (improved) due[id] = DUE_NOW;
+    // Never read: its turn follows its tries. Read already: a better time may have taken the
+    // record, so it is read again first.
+    if (null === (before?.komAt ?? null)) due[id] = firstDue(tries, place);
+    else if (improved) due[id] = DUE_FIRST;
   }
 
   if (0 < Object.keys(changed).length) await redis().hset(segmentsKey, changed);
@@ -316,11 +325,28 @@ const readRecords = async (
   return {left: due.length - done, changed: 0 < done, limited: false};
 };
 
+/** Puts the segments never read in their reading order, once: those noted before there was one. */
+const orderOnce = async (athleteId: string): Promise<void> => {
+  const syncKey = athleteKey(athleteId, 'sync');
+  if (ORDER === Number(await redis().hget(syncKey, ORDER_FIELD))) return;
+
+  const segments = Object.values(
+    (await redis().hgetall<Record<string, StoredSegment>>(athleteKey(athleteId, SEGMENTS))) ?? {},
+  );
+  const due = Object.fromEntries(
+    segments.filter(({komAt}) => null === komAt).map(({id, tries, rank}) => [id, firstDue(tries, rank)]),
+  );
+
+  if (0 < Object.keys(due).length) await redis().hset(athleteKey(athleteId, DUE), due);
+  await redis().hset(syncKey, {[ORDER_FIELD]: ORDER});
+};
+
 /**
  * Fills in the KOM hunt, a little per call, while the shared rate limit has room: the efforts of
  * older activities first, then the fastest times of the segments found.
  */
 const backfillSegments = async (athleteId: string, now = Date.now()): Promise<SegmentsReport> => {
+  await orderOnce(athleteId);
   const activities = await readOlderActivities(athleteId);
   const due = await dueSegments(athleteId, now);
   const records = activities.limited
