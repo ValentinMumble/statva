@@ -12,6 +12,7 @@ import {
   sportsOf,
   summarize,
   segmentTerrain,
+  townsOf,
 } from './segments';
 
 const segment = (id: string, best: number, kom: number | null, extra: Partial<Segment> = {}): Segment => ({
@@ -106,6 +107,23 @@ describe('the list to chase', () => {
     expect(placeOf({rank: 4, place: {place: 12, of: 500, at: 7}})).toEqual({place: 12, of: 500, readAt: 7});
     expect(placeOf({rank: 4, place: null})).toEqual({place: 4, of: null, readAt: null});
     expect(placeOf({rank: null})).toBeNull();
+  });
+
+  it('keeps the segments of one town, or those starting near a point', () => {
+    const spread = [
+      segment('nantes', 110, 100, {city: 'Nantes', start: [47.22, -1.55]}),
+      segment('nantes-too', 120, 100, {city: 'Nantes', start: [47.25, -1.52]}),
+      segment('ploemeur', 105, 100, {city: 'Plœmeur', start: [47.74, -3.4]}),
+      segment('nowhere', 101, 100, {city: null, start: []}),
+    ];
+
+    expect(huntList(spread, {...ALL, town: 'Nantes'}).map(({id}) => id)).toEqual(['nantes', 'nantes-too']);
+    // 25 km around Lorient: Plœmeur is next door, Nantes 130 km away.
+    expect(huntList(spread, {...ALL, around: [47.75, -3.37]}).map(({id}) => id)).toEqual(['ploemeur']);
+    expect(townsOf(spread)).toEqual([
+      {town: 'Nantes', count: 2},
+      {town: 'Plœmeur', count: 1},
+    ]);
   });
 
   it('lists the records held on their own', () => {

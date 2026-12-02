@@ -1,3 +1,5 @@
+import {haversine} from './ride-weather';
+
 /**
  * The KOM hunt: the segments a rider has ridden, with their best time and the fastest time
  * anyone set, to find the records within reach. Strava gives apps no leaderboard, so the gap to
@@ -45,6 +47,8 @@ const SHORT_METRES = 1000;
 const LONG_METRES = 5000;
 // A record means little on a segment few people rode.
 const POPULAR_ATHLETES = 100;
+// "Near me": segments starting within this distance of the rider.
+const NEAR_KM = 25;
 
 const segmentTerrain = ({grade}: Pick<Segment, 'grade'>): SegmentTerrain =>
   grade >= FLAT_GRADE ? 'climb' : grade <= -FLAT_GRADE ? 'descent' : 'flat';
@@ -73,6 +77,9 @@ type HuntFilters = {
   held: boolean;
   // Only the segments where an effort landed in the top 10: the only places Strava tells apps.
   top10?: boolean;
+  // Only the segments of one town, or starting near a point ([latitude, longitude]).
+  town?: string | null;
+  around?: number[] | null;
 };
 
 type HuntSort = 'share' | 'seconds' | 'athletes' | 'place';
@@ -91,12 +98,20 @@ const placeOf = ({
       ? null
       : {place: rank, of: null, readAt: null};
 
-const matches = (segment: Segment, {sport, terrain, length, popular, held, top10}: HuntFilters): boolean =>
+const isNear = ({start}: Pick<Segment, 'start'>, [lat, lng]: number[]): boolean =>
+  2 === start.length && haversine({lat, lng}, {lat: start[0], lng: start[1]}) <= NEAR_KM * 1000;
+
+const matches = (
+  segment: Segment,
+  {sport, terrain, length, popular, held, top10, town, around}: HuntFilters,
+): boolean =>
   (null === sport || sport === segment.sport) &&
   (null === terrain || terrain === segmentTerrain(segment)) &&
   (null === length || length === segmentLength(segment)) &&
   (!popular || POPULAR_ATHLETES <= (segment.athletes ?? 0)) &&
   (!top10 || (placeOf(segment)?.place ?? Infinity) <= 10) &&
+  (null == town || town === segment.city) &&
+  (null == around || isNear(segment, around)) &&
   held === isHeld(segment);
 
 /**
@@ -128,6 +143,16 @@ const sportsOf = (segments: Segment[]): string[] => {
   for (const {sport} of segments) counts.set(sport, (counts.get(sport) ?? 0) + 1);
 
   return [...counts].sort(([, first], [, second]) => second - first).map(([sport]) => sport);
+};
+
+/** The towns the segments are in, with how many each has, the most first. */
+const townsOf = (segments: Segment[]): {town: string; count: number}[] => {
+  const counts = new Map<string, number>();
+  for (const {city} of segments) if (null !== city && '' !== city) counts.set(city, (counts.get(city) ?? 0) + 1);
+
+  return [...counts]
+    .map(([town, count]) => ({town, count}))
+    .sort((first, second) => second.count - first.count || first.town.localeCompare(second.town));
 };
 
 type HuntSummary = {segments: number; known: number; held: number; within5: number; within10: number};
@@ -174,6 +199,7 @@ export {
   gapOf,
   huntList,
   isHeld,
+  NEAR_KM,
   ordinal,
   placeOf,
   segmentLength,
@@ -183,5 +209,6 @@ export {
   sportsOf,
   summarize,
   segmentTerrain,
+  townsOf,
 };
 export type {Gap, HuntFilters, HuntSort, HuntSummary, Segment, SegmentLength, SegmentPlace, SegmentTerrain};

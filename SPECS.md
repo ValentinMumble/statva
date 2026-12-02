@@ -342,13 +342,15 @@ them.
 - **At a glance**: records held, segments within 5% and within 10% of the fastest time, and
   how many segments there are (with how many have their fastest time read, while it fills).
 - **The list**, the closest first: name (opens the segment on Strava) with a climb, flat or
-  descent icon (2% either way is flat); town, length, grade, tries, how many people did it; the gap in time and as a share of
-  the record (green within 5%, orange within 10%), with the rider's place beside it as an
+  descent icon (2% either way is flat); town, length, grade, tries, how many people did it; the gap as a share of the record and in
+  time, the one the list is ordered by first (green within 5%, orange within 10%), with the rider's place beside it as an
   orange badge: "2nd of 3,749" when it was read from Strava's own segment page (below), else
   "4th" when an effort landed in the top 10, the only places Strava tells apps; the rider's best (opens that activity) against
   the fastest time, and for rides the two speeds. 50 rows, then "Show more".
-- **Filters**, kept on the device: climbs, flat or descents (all shown by default), sport (when
-  there is more than one), length (under 1 km, 1 to 5 km, over 5 km), "100 people or more" (a
+- **Filters**, kept on the device: climbs, flat or descents (all shown by default), where
+  (anywhere, "Near me": segments starting within 25 km of the device's position, asked for then
+  and shown as a blue dot on the map, or one of the 60 towns with the most segments, with their
+  counts), sport (when there is more than one), length (under 1 km, 1 to 5 km, over 5 km), "100 people or more" (a
   record means little where few went), "In the top 10" (the segments with a place), and "Records I hold", which lists those alone. Order:
   closest in %, closest in seconds, most ridden, or best place.
 - **The map**: the 60 closest of the list, a dot where each starts (same colours) and a line to
