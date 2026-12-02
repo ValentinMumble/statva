@@ -1,5 +1,6 @@
 import {useMemo, useState} from 'react';
 import {
+  Badge,
   Box,
   Button,
   Grid,
@@ -25,6 +26,8 @@ import {
   HuntFilters,
   huntList,
   HuntSort,
+  ordinal,
+  placeOf,
   POPULAR_ATHLETES,
   raceTime,
   Segment,
@@ -66,6 +69,17 @@ const stravaUrl = ({id}: Segment): string => `https://www.strava.com/segments/${
 
 const percent = (share: number, locale: string): string => `${number(share * 100, locale, 1)} %`;
 
+type Place = NonNullable<ReturnType<typeof placeOf>>;
+
+/** "2nd of 3,749" for a place read from Strava's page, "4th" for a top 10 place of the day. */
+const placeText = ({place, of}: Place, locale: string): string =>
+  null === of ? ordinal(place) : `${ordinal(place)} of ${number(of, locale)}`;
+
+const placeNote = ({readAt}: Place, locale: string): string =>
+  null === readAt
+    ? 'Your best place on it, the day you rode it. Strava only tells apps the places in the top 10.'
+    : `Your place on Strava, read on ${new Date(readAt).toLocaleDateString(locale, {day: 'numeric', month: 'short', year: 'numeric'})}.`;
+
 /** What the fill still has to read, in a sentence. */
 const fillNote = ({activities, fastestTimes, waiting}: SegmentsFill, locale: string): string => {
   const parts = [
@@ -86,6 +100,7 @@ const SegmentRow = ({segment, locale}: {segment: Segment; locale: string}) => {
 
   const held = 0 === gap.seconds;
   const riding = 'Ride' === segment.sport;
+  const place = placeOf(segment);
   const facts = [
     segment.city,
     km(segment.distance, locale),
@@ -102,11 +117,6 @@ const SegmentRow = ({segment, locale}: {segment: Segment; locale: string}) => {
           <ChakraLink href={stravaUrl(segment)} target="_blank" rel="noreferrer" fontWeight="medium" minWidth="0">
             <Text truncate={true}>{segment.name}</Text>
           </ChakraLink>
-          {null !== segment.rank && !held && (
-            <Text fontSize="xs" fontFamily="figure" color="brand.fg" flexShrink={0} title="Your best place on it">
-              #{segment.rank}
-            </Text>
-          )}
         </HStack>
         <Text fontSize="xs" color="fg.muted">
           {facts.join(' · ')}
@@ -118,9 +128,16 @@ const SegmentRow = ({segment, locale}: {segment: Segment; locale: string}) => {
             <LuCrown /> {raceTime(segment.kom)}
           </HStack>
         ) : (
-          <Text fontFamily="figure" fontWeight="semibold" color={gapColor(gap.share)}>
-            +{raceTime(gap.seconds)} · {percent(gap.share, locale)}
-          </Text>
+          <HStack gap="8px">
+            {null !== place && (
+              <Badge colorPalette="orange" variant="solid" fontFamily="figure" title={placeNote(place, locale)}>
+                {placeText(place, locale)}
+              </Badge>
+            )}
+            <Text fontFamily="figure" fontWeight="semibold" color={gapColor(gap.share)}>
+              +{raceTime(gap.seconds)} · {percent(gap.share, locale)}
+            </Text>
+          </HStack>
         )}
         <Text fontSize="xs" color="fg.muted">
           <Link to={`/activities/${segment.bestActivity}`} title={`Your best, on ${segment.bestDate}`}>
@@ -148,6 +165,7 @@ const HuntMap = ({segments, center, locale}: {segments: Segment[]; center: [numb
       {placed.map(segment => {
         const gap = gapOf(segment);
         if (null === gap) return null;
+        const place = placeOf(segment);
 
         return (
           <CircleMarker
@@ -164,6 +182,7 @@ const HuntMap = ({segments, center, locale}: {segments: Segment[]; center: [numb
               {0 === gap.seconds
                 ? `Yours, in ${raceTime(segment.best)}`
                 : `+${raceTime(gap.seconds)} (${percent(gap.share, locale)}): ${raceTime(segment.best)} against ${raceTime(segment.kom ?? 0)}`}
+              {null !== place && 0 < gap.seconds && `, ${placeText(place, locale)}`}
             </Popup>
           </CircleMarker>
         );
@@ -218,6 +237,24 @@ const KomsPage = () => {
 
   return (
     <Stack gap={{base: '16px', md: '24px'}}>
+      <Stack gap="2px">
+        {/* On a phone the header already names the page. */}
+        <Text
+          hideBelow="md"
+          fontFamily="heading"
+          fontSize={{base: '2xl', md: '3xl'}}
+          fontWeight="bold"
+          letterSpacing="-0.02em"
+        >
+          KOM hunt
+        </Text>
+        <Text color="fg.muted">
+          {null === fill
+            ? 'The segments you have done, the closest to their fastest time first.'
+            : fillNote(fill, locale)}
+        </Text>
+      </Stack>
+
       <Grid templateColumns={{base: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)'}} gap={{base: '12px', md: '16px'}}>
         <Readout value={number(summary.held, locale)} caption="Records you hold" />
         <Readout value={number(summary.within5, locale)} caption="Within 5 %" />
@@ -231,12 +268,6 @@ const KomsPage = () => {
           }
         />
       </Grid>
-
-      {null !== fill && (
-        <Text fontSize="sm" color="fg.muted">
-          {fillNote(fill, locale)}
-        </Text>
-      )}
 
       <Panel title={active.held ? 'Records you hold' : 'Closest to the fastest time'}>
         <HStack gap="10px" flexWrap="wrap">
@@ -290,11 +321,15 @@ const KomsPage = () => {
               <option value="share">Closest in %</option>
               <option value="seconds">Closest in seconds</option>
               <option value="athletes">Most ridden</option>
+              <option value="place">Best place</option>
             </NativeSelect.Field>
             <NativeSelect.Indicator />
           </NativeSelect.Root>
           <Switch size="sm" checked={active.popular} onCheckedChange={({checked}) => change({popular: checked})}>
             {POPULAR_ATHLETES} people or more
+          </Switch>
+          <Switch size="sm" checked={Boolean(active.top10)} onCheckedChange={({checked}) => change({top10: checked})}>
+            In the top 10
           </Switch>
           <Switch size="sm" checked={active.held} onCheckedChange={({checked}) => change({held: checked})}>
             Records I hold
