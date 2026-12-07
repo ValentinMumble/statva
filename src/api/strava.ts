@@ -2,6 +2,7 @@ import type {ClubRide} from '../models/club';
 import type {CopyChoice, CopyResult, MergeChoice, MergeResult, PendingMerge} from '../models/merge';
 import type {ActivityStreams} from '../models/stops';
 import {Athlete, Comment, DetailedActivity} from '../models/strava';
+import {decodePolyline} from '../models/util';
 import {call, readJson} from './http';
 
 /** Thrown when the server says nobody is logged in, so the app can show the login screen. */
@@ -158,6 +159,10 @@ type ActivityPhoto = {
 const fetchActivityComments = (id: string): Promise<Comment[]> =>
   strava<Comment[]>(`activities/${id}/comments`, {page_size: 100});
 
+/** A segment's shape, as points ([latitude, longitude]): one Strava read, asked for when it is picked on the map. */
+const fetchSegmentShape = async (id: string): Promise<number[][]> =>
+  decodePolyline((await strava<{map?: {polyline?: string | null}}>(`segments/${id}`)).map?.polyline ?? '');
+
 const fetchActivityPhotos = (id: string): Promise<ActivityPhoto[]> =>
   strava<ActivityPhoto[]>(`activities/${id}/photos`, {size: 1000, photo_sources: 'true'});
 
@@ -179,6 +184,7 @@ export {
   fetchActivityPhotos,
   fetchActivityStreams,
   fetchAthlete,
+  fetchSegmentShape,
   getJson,
   NotLoggedInError,
   refreshActivity,
