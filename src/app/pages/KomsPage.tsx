@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react';
+import {MouseEvent, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Badge,
   Box,
@@ -13,13 +13,15 @@ import {
   Stack,
   Text,
 } from '@chakra-ui/react';
-import {IconType} from 'react-icons';
-import {LuCrown, LuMoveRight, LuTrendingDown, LuTrendingUp} from 'react-icons/lu';
-import {CircleMarker, Popup} from 'react-leaflet';
+import {LuCrown} from 'react-icons/lu';
+import {useQuery} from '@tanstack/react-query';
+import {LatLngBounds, LatLngExpression} from 'leaflet';
+import {CircleMarker, Polyline, Popup, useMap} from 'react-leaflet';
 import {Link} from 'react-router';
 import {useLocalStorage} from 'usehooks-ts';
 import {SegmentedControl, Switch, toaster} from '../../components/ui';
 import {useSegments, useSettings} from '../../hooks';
+import {getFetcher} from '../../hooks/useFetcher';
 import {SegmentsFill} from '../../hooks/useSegments';
 import {
   gapOf,
@@ -41,9 +43,14 @@ import {
   townsOf,
 } from '../../models';
 import {Panel, Readout} from '../components/Panel';
-import {sportName} from '../components/sport';
+import {sportIcon, sportName} from '../components/sport';
 import {TrackMap} from '../components/TrackMap';
 import {km, number} from '../format';
+
+const fetchSegmentShape = getFetcher<number[][]>('segment.shape');
+
+// The picked segment on the map, and its row.
+const PICKED_COLOR = '#f25c14';
 
 // How many rows show at first, and with each "Show more".
 const ROWS = 50;
@@ -60,11 +67,8 @@ const NEAR = 'near';
 const TOWNS = 60;
 const NO_FILTERS: HuntFilters = {sport: null, terrain: null, length: null, popular: false, held: false};
 
-const TERRAIN_ICONS: Record<SegmentTerrain, IconType> = {
-  climb: LuTrendingUp,
-  flat: LuMoveRight,
-  descent: LuTrendingDown,
-};
+// Beside the grade: up for a climb, level for flat, down for a descent.
+const TERRAIN_ARROWS: Record<SegmentTerrain, string> = {climb: '↗', flat: '→', descent: '↘'};
 
 const gapColor = (share: number): string =>
   share <= CLOSE ? 'green.fg' : share <= IN_SIGHT ? 'orange.fg' : 'fg.muted';
@@ -100,8 +104,17 @@ const fillNote = ({activities, fastestTimes, waiting}: SegmentsFill, locale: str
 };
 
 /** One segment: what it is, the rider's best against the fastest time, and the gap between them. */
-// The gap is written with the figure the list is ordered by first: the share, unless it goes by seconds.
-const SegmentRow = ({segment, locale, sort}: {segment: Segment; locale: string; sort: HuntSort}) => {
+type SegmentRowProps = {
+  segment: Segment;
+  locale: string;
+  sort: HuntSort;
+  picked: boolean;
+  onPick: (id: string) => void;
+};
+
+// The gap is written with the figure the list is ordered by first: the share, unless it goes by
+// seconds. A click on the row (not on its links) picks the segment on the map, and again lets go.
+const SegmentRow = ({segment, locale, sort, picked, onPick}: SegmentRowProps) => {
   const gap = gapOf(segment);
   if (null === gap || null === segment.kom) return null;
 
@@ -111,16 +124,33 @@ const SegmentRow = ({segment, locale, sort}: {segment: Segment; locale: string; 
   const facts = [
     segment.city,
     km(segment.distance, locale),
-    `${number(segment.grade, locale, 1)} %`,
+    `${TERRAIN_ARROWS[segmentTerrain(segment)]} ${number(segment.grade, locale, 1)} %`,
     1 === segment.tries ? '1 try' : `${number(segment.tries, locale)} tries`,
     null === segment.athletes ? null : `${number(segment.athletes, locale)} people`,
   ].filter(fact => null !== fact && '' !== fact);
 
   return (
-    <HStack justifyContent="space-between" alignItems="flex-start" gap="12px" paddingY="10px" borderTopWidth="1px">
+    <HStack
+      id={`segment-${segment.id}`}
+      justifyContent="space-between"
+      alignItems="flex-start"
+      gap="12px"
+      paddingY="10px"
+      paddingX="8px"
+      marginX="-8px"
+      borderTopWidth="1px"
+      borderRadius={picked ? 'md' : undefined}
+      background={picked ? 'bg.muted' : undefined}
+      cursor="pointer"
+      _hover={{background: 'bg.muted'}}
+      aria-current={picked ? 'true' : undefined}
+      onClick={(event: MouseEvent<HTMLElement>) => {
+        if (null === (event.target as Element).closest('a')) onPick(segment.id);
+      }}
+    >
       <Stack gap="2px" minWidth="0">
         <HStack gap="6px" minWidth="0">
-          <Icon as={TERRAIN_ICONS[segmentTerrain(segment)]} color="fg.muted" flexShrink={0} />
+          <Icon as={sportIcon(segment.sport)} color="fg.muted" flexShrink={0} aria-label={sportName(segment.sport)} />
           <ChakraLink href={stravaUrl(segment)} target="_blank" rel="noreferrer" fontWeight="medium" minWidth="0">
             <Text truncate={true}>{segment.name}</Text>
           </ChakraLink>
@@ -166,13 +196,66 @@ const SegmentRow = ({segment, locale, sort}: {segment: Segment; locale: string; 
 };
 
 /** The closest segments on a map: a dot where each starts, a line to where it ends. */
-type HuntMapProps = {segments: Segment[]; center: [number, number]; locale: string; position: [number, number] | null};
+type HuntMapProps = {
+  segments: Segment[];
+  center: [number, number];
+  locale: string;
+  position: [number, number] | null;
+  // The segment picked, with its shape once Strava has sent it (a straight line until then).
+  picked: Segment | null;
+  shape: number[][] | null;
+  onPick: (id: string) => void;
+};
 
-const HuntMap = ({segments, center, locale, position}: HuntMapProps) => {
+/** Brings the map onto the picked segment, and back onto them all once it is let go. */
+const Focus = ({points, all}: {points: number[][] | null; all: number[][]}) => {
+  const map = useMap();
+  const had = useRef(false);
+  const key = null === points ? '' : `${points.length}:${points[0]?.join(',')}:${points.at(-1)?.join(',')}`;
+
+  useEffect(() => {
+    if (null !== points && 0 < points.length) {
+      had.current = true;
+      map.fitBounds(new LatLngBounds(points as LatLngExpression[]), {padding: [48, 48], maxZoom: 16});
+    } else if (had.current && 0 < all.length) {
+      had.current = false;
+      map.fitBounds(new LatLngBounds(all as LatLngExpression[]), {padding: [24, 24]});
+    }
+    // Only when the picked segment, or its shape, changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, key]);
+
+  return null;
+};
+
+const HuntMap = ({segments, center, locale, position, picked, shape, onPick}: HuntMapProps) => {
   const placed = segments.filter(({start, end}) => 2 === start.length && 2 === end.length);
+  // The picked segment gets its dot even when it is not among the closest. The thin lines stay
+  // those of the closest alone: changing them would send the map back onto them all.
+  const dotted =
+    null !== picked && 2 === picked.start.length && !placed.some(({id}) => id === picked.id)
+      ? [...placed, picked]
+      : placed;
+  const pickedLine =
+    null === picked || 2 !== picked.start.length
+      ? null
+      : null !== shape && 1 < shape.length
+        ? shape
+        : [picked.start, picked.end];
 
   return (
-    <TrackMap tracks={placed.map(({start, end}) => [start, end])} center={center} showEnds={false} height="360px">
+    <TrackMap
+      tracks={placed.map(({start, end}) => [start, end])}
+      center={center}
+      showEnds={false}
+      // Up close, the straight lines of the other segments would cut across the picked one.
+      showTracks={null === picked}
+      height="360px"
+    >
+      <Focus points={pickedLine} all={placed.flatMap(({start, end}) => [start, end])} />
+      {null !== pickedLine && (
+        <Polyline positions={pickedLine as LatLngExpression[]} pathOptions={{color: PICKED_COLOR, weight: 5}} />
+      )}
       {null !== position && (
         <CircleMarker
           center={position}
@@ -182,7 +265,7 @@ const HuntMap = ({segments, center, locale, position}: HuntMapProps) => {
           <Popup>You are here</Popup>
         </CircleMarker>
       )}
-      {placed.map(segment => {
+      {dotted.map(segment => {
         const gap = gapOf(segment);
         if (null === gap) return null;
         const place = placeOf(segment);
@@ -191,8 +274,14 @@ const HuntMap = ({segments, center, locale, position}: HuntMapProps) => {
           <CircleMarker
             key={segment.id}
             center={segment.start as [number, number]}
-            radius={6}
-            pathOptions={{color: 'white', weight: 1.5, fillColor: markerColor(gap.share), fillOpacity: 1}}
+            radius={segment.id === picked?.id ? 9 : 6}
+            pathOptions={{
+              color: segment.id === picked?.id ? PICKED_COLOR : 'white',
+              weight: segment.id === picked?.id ? 3 : 1.5,
+              fillColor: markerColor(gap.share),
+              fillOpacity: 1,
+            }}
+            eventHandlers={{click: () => onPick(segment.id)}}
           >
             <Popup>
               <a href={stravaUrl(segment)} target="_blank" rel="noreferrer">
@@ -222,6 +311,9 @@ const KomsPage = () => {
   const [filters, setFilters] = useLocalStorage<HuntFilters>('koms-filters', NO_FILTERS);
   const [sort, setSort] = useLocalStorage<HuntSort>('koms-sort', 'share');
   const [rows, setRows] = useState(ROWS);
+  // The segment picked by a click on its row or on its dot: the map goes to it.
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
   // Where to hunt: anywhere, around the rider (their position is asked for then), or one town.
   const [where, setWhere] = useLocalStorage<string>('koms-where', ALL);
   const [position, setPosition] = useState<[number, number] | null>(null);
@@ -260,6 +352,29 @@ const KomsPage = () => {
   const change = (update: Partial<HuntFilters>) => {
     setFilters({...filters, ...update});
     setRows(ROWS);
+  };
+
+  // A picked segment the filters no longer show is let go.
+  const picked = useMemo(() => list.find(({id}) => id === pickedId) ?? null, [list, pickedId]);
+  // Its real shape: one Strava read, kept for the visit. A straight line shows until it comes.
+  const {data: shape} = useQuery({
+    queryKey: ['segmentShape', picked?.id],
+    queryFn: () => fetchSegmentShape(picked?.id),
+    enabled: null !== picked,
+    staleTime: Infinity,
+    retry: false,
+  });
+  // The closest of the list: the map adds the picked one itself when it is further down.
+  const onMap = useMemo(() => list.slice(0, ON_MAP), [list]);
+  // A click on a row shows the map (on a phone it is above the list); a click on the picked one lets go.
+  const pickFromList = (id: string) => {
+    setPickedId(id === pickedId ? null : id);
+    if (id !== pickedId) mapRef.current?.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  };
+  // A click on a dot shows its row, when the list has got that far.
+  const pickFromMap = (id: string) => {
+    setPickedId(id);
+    document.getElementById(`segment-${id}`)?.scrollIntoView({behavior: 'smooth', block: 'center'});
   };
 
   if (isError) {
@@ -397,7 +512,7 @@ const KomsPage = () => {
             In the top 10
           </Switch>
           <Switch size="sm" checked={active.held} onCheckedChange={({checked}) => change({held: checked})}>
-            Records I hold
+            Only my records
           </Switch>
         </HStack>
 
@@ -411,15 +526,28 @@ const KomsPage = () => {
           </Text>
         ) : (
           <>
-            <HuntMap
-              segments={list.slice(0, ON_MAP)}
-              center={mapCenter}
-              locale={locale}
-              position={NEAR === where ? position : null}
-            />
+            {/* On a computer the map stays in view while the list scrolls under it. */}
+            <Box ref={mapRef} position={{md: 'sticky'}} top={{md: '12px'}} zIndex={1} background="bg.panel">
+              <HuntMap
+                segments={onMap}
+                center={mapCenter}
+                locale={locale}
+                position={NEAR === where ? position : null}
+                picked={picked}
+                shape={shape ?? null}
+                onPick={pickFromMap}
+              />
+            </Box>
             <Box>
               {list.slice(0, rows).map(segment => (
-                <SegmentRow key={segment.id} segment={segment} locale={locale} sort={sort} />
+                <SegmentRow
+                  key={segment.id}
+                  segment={segment}
+                  locale={locale}
+                  sort={sort}
+                  picked={segment.id === pickedId}
+                  onPick={pickFromList}
+                />
               ))}
             </Box>
             {rows < list.length && (

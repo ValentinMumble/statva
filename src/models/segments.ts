@@ -74,6 +74,7 @@ type HuntFilters = {
   terrain: SegmentTerrain | null;
   length: SegmentLength | null;
   popular: boolean;
+  // Only the records the rider holds.
   held: boolean;
   // Only the segments where an effort landed in the top 10: the only places Strava tells apps.
   top10?: boolean;
@@ -112,19 +113,20 @@ const matches = (
   (!top10 || (placeOf(segment)?.place ?? Infinity) <= 10) &&
   (null == town || town === segment.city) &&
   (null == around || isNear(segment, around)) &&
-  held === isHeld(segment);
+  (!held || isHeld(segment));
 
 /**
- * The segments to chase, the closest first: those whose fastest time is known, the rider's own
- * records apart (held), by the gap as a share of the record, in seconds, or the most ridden first.
+ * The segments whose fastest time is known, the closest first: the rider's own records lead (no
+ * gap), or are listed alone (held). By the gap as a share of the record, in seconds, by how many
+ * rode it, or by the rider's place.
  */
 const huntList = (segments: Segment[], filters: HuntFilters, sort: HuntSort = 'share'): Segment[] => {
   const by: Record<HuntSort, (segment: Segment) => number> = {
     share: segment => gapOf(segment)?.share ?? 0,
     seconds: segment => gapOf(segment)?.seconds ?? 0,
     athletes: segment => -(segment.athletes ?? 0),
-    // Segments with no place known come last.
-    place: segment => placeOf(segment)?.place ?? Number.MAX_SAFE_INTEGER,
+    // A record held is a first place; segments with no place known come last.
+    place: segment => (isHeld(segment) ? 1 : (placeOf(segment)?.place ?? Number.MAX_SAFE_INTEGER)),
   };
 
   return segments

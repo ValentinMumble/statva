@@ -42,11 +42,13 @@ type TrackMapProps = BoxProps & {
   tracks: number[][][];
   center: [number, number];
   showEnds?: boolean;
+  // False keeps the map on the tracks without drawing them.
+  showTracks?: boolean;
   children?: React.ReactNode;
 };
 
 /** One or more tracks on a map that follows the light or dark theme. */
-const TrackMap = ({tracks, center, showEnds = true, children, ...boxProps}: TrackMapProps) => {
+const TrackMap = ({tracks, center, showEnds = true, showTracks = true, children, ...boxProps}: TrackMapProps) => {
   const {resolvedTheme} = useTheme();
   const dark = 'dark' === resolvedTheme;
   const single = 1 === tracks.length ? tracks[0] : null;
@@ -63,13 +65,14 @@ const TrackMap = ({tracks, center, showEnds = true, children, ...boxProps}: Trac
         <TileLayer key={String(dark)} url={tileUrl(dark)} attribution={ATTRIBUTION} />
         <TileLayer key={`labels-${dark}`} url={labelUrl(dark)} />
         <FitToTracks tracks={tracks} center={center} />
-        {tracks.map((track, index) => (
-          <Polyline
-            key={index}
-            positions={track as LatLngExpression[]}
-            pathOptions={{color: TRACK_COLOR, weight: single ? 3.5 : 1.5, opacity: single ? 0.95 : 0.35}}
-          />
-        ))}
+        {showTracks &&
+          tracks.map((track, index) => (
+            <Polyline
+              key={index}
+              positions={track as LatLngExpression[]}
+              pathOptions={{color: TRACK_COLOR, weight: single ? 3.5 : 1.5, opacity: single ? 0.95 : 0.35}}
+            />
+          ))}
         {showEnds && null !== single && 0 < single.length && (
           <>
             <CircleMarker

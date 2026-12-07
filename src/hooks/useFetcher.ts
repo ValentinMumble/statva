@@ -16,6 +16,7 @@ import {
   fetchActivityPhotos,
   fetchActivityStreams,
   fetchAthlete,
+  fetchSegmentShape,
   fetchForecasts,
   fetchKomootSavedTour,
   fetchGpxToolRoute,
@@ -86,6 +87,7 @@ const REAL: Record<string, Fetcher<unknown>> = {
   'events.delete': deleteEvent,
   'expenses.get': getExpenses,
   'segments.get': getSegments,
+  'segment.shape': fetchSegmentShape,
   'places.get': getPlaces,
   'expenses.set': upsertExpense,
   'expenses.delete': deleteExpense,
@@ -141,6 +143,8 @@ const DEMO: typeof REAL = {
   'events.delete': demoBackend.deleteEvent,
   'expenses.get': demoBackend.getExpenses,
   'segments.get': demoBackend.getSegments,
+  // The demo's segments have no shape: a straight line from start to end.
+  'segment.shape': () => Promise.resolve([]),
   // The demo's places are the top 10 ones its segments carry.
   'places.get': () => Promise.resolve({}),
   'expenses.set': demoBackend.setExpense,

@@ -64,12 +64,12 @@ describe('the list to chase', () => {
     segment('run', 330, 300, {sport: 'Run', grade: -4, distance: 800}),
   ];
 
-  it('puts the closest first, without the records held or not yet read', () => {
-    expect(huntList(segments, ALL).map(({id}) => id)).toEqual(['long-close', 'close', 'run', 'far']);
+  it('puts the records held first, then the closest, without those not yet read', () => {
+    expect(huntList(segments, ALL).map(({id}) => id)).toEqual(['held', 'long-close', 'close', 'run', 'far']);
   });
 
   it('sorts by seconds, or by how many rode it', () => {
-    expect(huntList(segments, ALL, 'seconds').map(({id}) => id)).toEqual(['close', 'long-close', 'run', 'far']);
+    expect(huntList(segments, ALL, 'seconds').map(({id}) => id)).toEqual(['held', 'close', 'long-close', 'run', 'far']);
     expect(huntList(segments, ALL, 'athletes').at(-1)?.id).toBe('long-close');
   });
 
@@ -78,7 +78,7 @@ describe('the list to chase', () => {
     expect(huntList(segments, {...ALL, terrain: 'flat'}).map(({id}) => id)).toEqual(['long-close']);
     expect(huntList(segments, {...ALL, terrain: 'descent'}).map(({id}) => id)).toEqual(['run']);
     expect(huntList(segments, {...ALL, length: 'short'}).map(({id}) => id)).toEqual(['run']);
-    expect(huntList(segments, {...ALL, popular: true}).map(({id}) => id)).toEqual(['close', 'run', 'far']);
+    expect(huntList(segments, {...ALL, popular: true}).map(({id}) => id)).toEqual(['held', 'close', 'run', 'far']);
   });
 
   it('keeps only the segments with a top 10 place, when asked', () => {
@@ -98,9 +98,11 @@ describe('the list to chase', () => {
       segment('none', 101, 100),
       segment('fourth', 150, 100, {rank: 4}),
       segment('second', 130, 100, {place: {place: 2, of: 3749, at: 1}}),
+      // A record held counts as first, even with no place noted.
+      segment('mine', 100, 100),
     ];
 
-    expect(huntList(placed, ALL, 'place').map(({id}) => id)).toEqual(['second', 'fourth', 'none']);
+    expect(huntList(placed, ALL, 'place').map(({id}) => id)).toEqual(['mine', 'second', 'fourth', 'none']);
   });
 
   it('shows the place read from Strava, else the top 10 place of the day', () => {

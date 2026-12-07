@@ -15,6 +15,8 @@ const ALLOWED_PATHS = [
   /^activities\/\d+\/streams$/,
   /^athletes\/\d+\/routes$/,
   /^routes\/\d+\/streams$/,
+  // One segment, for its shape on the KOM hunt's map.
+  /^segments\/\d+$/,
 ];
 const ALLOWED_PARAMS = ['page', 'per_page', 'page_size', 'size', 'photo_sources', 'keys', 'key_by_type'];
 
