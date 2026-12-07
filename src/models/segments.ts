@@ -74,8 +74,9 @@ type HuntFilters = {
   terrain: SegmentTerrain | null;
   length: SegmentLength | null;
   popular: boolean;
-  // Only the records the rider holds.
+  // Only the records the rider holds, or all but them.
   held: boolean;
+  hideHeld?: boolean;
   // Only the segments where an effort landed in the top 10: the only places Strava tells apps.
   top10?: boolean;
   // Only the segments of one town, or starting near a point ([latitude, longitude]).
@@ -104,7 +105,7 @@ const isNear = ({start}: Pick<Segment, 'start'>, [lat, lng]: number[]): boolean 
 
 const matches = (
   segment: Segment,
-  {sport, terrain, length, popular, held, top10, town, around}: HuntFilters,
+  {sport, terrain, length, popular, held, hideHeld, top10, town, around}: HuntFilters,
 ): boolean =>
   (null === sport || sport === segment.sport) &&
   (null === terrain || terrain === segmentTerrain(segment)) &&
@@ -113,7 +114,8 @@ const matches = (
   (!top10 || (placeOf(segment)?.place ?? Infinity) <= 10) &&
   (null == town || town === segment.city) &&
   (null == around || isNear(segment, around)) &&
-  (!held || isHeld(segment));
+  (!held || isHeld(segment)) &&
+  (!hideHeld || !isHeld(segment));
 
 /**
  * The segments whose fastest time is known, the closest first: the rider's own records lead (no

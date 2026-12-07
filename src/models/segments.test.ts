@@ -128,8 +128,14 @@ describe('the list to chase', () => {
     ]);
   });
 
-  it('lists the records held on their own', () => {
+  it('lists the records held on their own, or leaves them out', () => {
     expect(huntList(segments, {...ALL, held: true}).map(({id}) => id)).toEqual(['held']);
+    expect(huntList(segments, {...ALL, hideHeld: true}).map(({id}) => id)).toEqual([
+      'long-close',
+      'close',
+      'run',
+      'far',
+    ]);
   });
 
   it('counts what is held and what is within reach', () => {
