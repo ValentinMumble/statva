@@ -341,19 +341,23 @@ them.
 
 - **At a glance**: records held, segments within 5% and within 10% of the fastest time, and
   how many segments there are (with how many have their fastest time read, while it fills).
-- **The list**, the closest first, the records held leading it with a crown and their time: name (opens the segment on Strava) with its sport's icon
+- **The list**, the closest first, the records held leading it with a crown and their time.
+  The podium rows carry a tint of their medal (gold for a record held, silver for 2nd, bronze
+  for 3rd). Each row: name (opens the segment on Strava) with its sport's icon
   (a bike, a runner...); town, length, grade with an arrow up, level or down (2% either way is flat), tries, how many
   people did it; the gap as a share of the record and in
   time, the one the list is ordered by first (green within 5%, orange within 10%), with the rider's place beside it as an
   orange badge: "2nd of 3,749" when it was read from Strava's own segment page (below), else
   "4th" when an effort landed in the top 10, the only places Strava tells apps; the rider's best (opens that activity) against
   the fastest time, and for rides the two speeds. 50 rows, then "Show more".
-- **Filters**, kept on the device: climbs, flat or descents (all shown by default), where
-  (anywhere, "Near me": segments starting within 25 km of the device's position, asked for then
-  and shown as a blue dot on the map, or one of the 60 towns with the most segments, with their
-  counts), sport (when there is more than one), length (under 1 km, 1 to 5 km, over 5 km), "100 people or more" (a
-  record means little where few went), "In the top 10" (the segments with a place), and "Only my records", which lists the records held alone. Order:
-  closest in %, closest in seconds, most ridden, or best place.
+- **Filters**, kept on the device. Always shown: climbs, flat or descents (all by default),
+  where (anywhere, "Near me": segments starting within 25 km of the device's position, asked for
+  then and shown as a blue dot on the map, or one of the 60 towns with the most segments, with
+  their counts), and the order (closest in %, closest in seconds, most ridden, best place).
+  Behind a **Filters** button, which counts the ones in use: places (every place, without the
+  1st places, only the 1st places, in the top 10), sport (when there is more than one), length
+  (under 1 km, 1 to 5 km, over 5 km), "100 people or more" (a record means little where few
+  went), and Clear.
 - **The map**: the 60 closest of the list, a dot where each starts (same colours) and a line to
   where it ends; a dot's popup gives the gap and the link. A click on a row picks its segment:
   the map goes to it and draws its real shape in orange (one Strava read, a straight line until

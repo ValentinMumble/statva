@@ -13,7 +13,7 @@ import {
   Stack,
   Text,
 } from '@chakra-ui/react';
-import {LuCrown} from 'react-icons/lu';
+import {LuCrown, LuSlidersHorizontal} from 'react-icons/lu';
 import {useQuery} from '@tanstack/react-query';
 import {LatLngBounds, LatLngExpression} from 'leaflet';
 import {CircleMarker, Polyline, Popup, useMap} from 'react-leaflet';
@@ -51,6 +51,13 @@ const fetchSegmentShape = getFetcher<number[][]>('segment.shape');
 
 // The picked segment on the map, and its row.
 const PICKED_COLOR = '#f25c14';
+// The podium places get a tint of their medal behind the row: gold, silver, bronze. See-through,
+// so they sit on the light and the dark panel alike; a little stronger under the pointer.
+const PODIUM_TINTS: Record<number, {rest: string; hover: string}> = {
+  1: {rest: 'rgba(234, 179, 8, 0.16)', hover: 'rgba(234, 179, 8, 0.26)'},
+  2: {rest: 'rgba(148, 163, 184, 0.18)', hover: 'rgba(148, 163, 184, 0.3)'},
+  3: {rest: 'rgba(205, 127, 50, 0.18)', hover: 'rgba(205, 127, 50, 0.3)'},
+};
 
 // How many rows show at first, and with each "Show more".
 const ROWS = 50;
@@ -128,6 +135,8 @@ const SegmentRow = ({segment, locale, sort, picked, onPick}: SegmentRowProps) =>
     1 === segment.tries ? '1 try' : `${number(segment.tries, locale)} tries`,
     null === segment.athletes ? null : `${number(segment.athletes, locale)} people`,
   ].filter(fact => null !== fact && '' !== fact);
+  // A record held is a first place, whatever place was noted.
+  const tint = PODIUM_TINTS[held ? 1 : (place?.place ?? 0)];
 
   return (
     <HStack
@@ -139,10 +148,12 @@ const SegmentRow = ({segment, locale, sort, picked, onPick}: SegmentRowProps) =>
       paddingX="8px"
       marginX="-8px"
       borderTopWidth="1px"
-      borderRadius={picked ? 'md' : undefined}
-      background={picked ? 'bg.muted' : undefined}
+      borderRadius={picked || undefined !== tint ? 'md' : undefined}
+      background={tint?.rest ?? (picked ? 'bg.muted' : undefined)}
+      // A picked row on the podium keeps its medal tint: an orange edge marks it.
+      boxShadow={picked && undefined !== tint ? `inset 3px 0 0 ${PICKED_COLOR}` : undefined}
       cursor="pointer"
-      _hover={{background: 'bg.muted'}}
+      _hover={{background: tint?.hover ?? 'bg.muted'}}
       aria-current={picked ? 'true' : undefined}
       onClick={(event: MouseEvent<HTMLElement>) => {
         if (null === (event.target as Element).closest('a')) onPick(segment.id);
@@ -353,6 +364,12 @@ const KomsPage = () => {
     setFilters({...filters, ...update});
     setRows(ROWS);
   };
+  // The filters used less often sit behind a button: which places to show, sport, length, how many people.
+  const places = active.held ? 'mine' : active.hideHeld ? 'others' : active.top10 ? 'top10' : ALL;
+  const moreCount = [null !== active.sport, null !== active.length, active.popular, ALL !== places].filter(
+    Boolean,
+  ).length;
+  const [moreOpen, setMoreOpen] = useState(false);
 
   // A picked segment the filters no longer show is let go.
   const picked = useMemo(() => list.find(({id}) => id === pickedId) ?? null, [list, pickedId]);
@@ -430,7 +447,7 @@ const KomsPage = () => {
         />
       </Grid>
 
-      <Panel title={active.held ? 'Records you hold' : 'Closest to the fastest time'}>
+      <Panel title={active.held ? 'Your 1st places' : 'Closest to the fastest time'}>
         <HStack gap="10px" flexWrap="wrap">
           <SegmentedControl
             size="sm"
@@ -443,23 +460,6 @@ const KomsPage = () => {
               {value: 'descent', label: 'Descents'},
             ]}
           />
-          {1 < sports.length && (
-            <NativeSelect.Root size="sm" width="auto">
-              <NativeSelect.Field
-                aria-label="Sport"
-                value={active.sport ?? ALL}
-                onChange={({target}) => change({sport: ALL === target.value ? null : target.value})}
-              >
-                <option value={ALL}>All sports</option>
-                {sports.map(sport => (
-                  <option key={sport} value={sport}>
-                    {sportName(sport)}
-                  </option>
-                ))}
-              </NativeSelect.Field>
-              <NativeSelect.Indicator />
-            </NativeSelect.Root>
-          )}
           <NativeSelect.Root size="sm" width="auto">
             <NativeSelect.Field
               aria-label="Where"
@@ -481,19 +481,6 @@ const KomsPage = () => {
           </NativeSelect.Root>
           <NativeSelect.Root size="sm" width="auto">
             <NativeSelect.Field
-              aria-label="Length"
-              value={active.length ?? ALL}
-              onChange={({target}) => change({length: ALL === target.value ? null : (target.value as SegmentLength)})}
-            >
-              <option value={ALL}>Any length</option>
-              <option value="short">Under 1 km</option>
-              <option value="medium">1 to 5 km</option>
-              <option value="long">Over 5 km</option>
-            </NativeSelect.Field>
-            <NativeSelect.Indicator />
-          </NativeSelect.Root>
-          <NativeSelect.Root size="sm" width="auto">
-            <NativeSelect.Field
               aria-label="Order"
               value={sort}
               onChange={({target}) => setSort(target.value as HuntSort)}
@@ -505,16 +492,84 @@ const KomsPage = () => {
             </NativeSelect.Field>
             <NativeSelect.Indicator />
           </NativeSelect.Root>
-          <Switch size="sm" checked={active.popular} onCheckedChange={({checked}) => change({popular: checked})}>
-            {POPULAR_ATHLETES} people or more
-          </Switch>
-          <Switch size="sm" checked={Boolean(active.top10)} onCheckedChange={({checked}) => change({top10: checked})}>
-            In the top 10
-          </Switch>
-          <Switch size="sm" checked={active.held} onCheckedChange={({checked}) => change({held: checked})}>
-            Only my records
-          </Switch>
+          <Button
+            size="sm"
+            variant={moreOpen || 0 < moreCount ? 'subtle' : 'outline'}
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen(!moreOpen)}
+          >
+            <LuSlidersHorizontal /> Filters{0 < moreCount ? ` (${moreCount})` : ''}
+          </Button>
         </HStack>
+
+        {/* The filters used less often, folded away until asked for. */}
+        {moreOpen && (
+          <HStack gap="10px" flexWrap="wrap">
+            <NativeSelect.Root size="sm" width="auto">
+              <NativeSelect.Field
+                aria-label="Places"
+                value={places}
+                onChange={({target}) =>
+                  change({
+                    held: 'mine' === target.value,
+                    hideHeld: 'others' === target.value,
+                    top10: 'top10' === target.value,
+                  })
+                }
+              >
+                <option value={ALL}>Every place</option>
+                <option value="others">Without my 1st places</option>
+                <option value="mine">Only my 1st places</option>
+                <option value="top10">In the top 10</option>
+              </NativeSelect.Field>
+              <NativeSelect.Indicator />
+            </NativeSelect.Root>
+            {1 < sports.length && (
+              <NativeSelect.Root size="sm" width="auto">
+                <NativeSelect.Field
+                  aria-label="Sport"
+                  value={active.sport ?? ALL}
+                  onChange={({target}) => change({sport: ALL === target.value ? null : target.value})}
+                >
+                  <option value={ALL}>All sports</option>
+                  {sports.map(sport => (
+                    <option key={sport} value={sport}>
+                      {sportName(sport)}
+                    </option>
+                  ))}
+                </NativeSelect.Field>
+                <NativeSelect.Indicator />
+              </NativeSelect.Root>
+            )}
+            <NativeSelect.Root size="sm" width="auto">
+              <NativeSelect.Field
+                aria-label="Length"
+                value={active.length ?? ALL}
+                onChange={({target}) => change({length: ALL === target.value ? null : (target.value as SegmentLength)})}
+              >
+                <option value={ALL}>Any length</option>
+                <option value="short">Under 1 km</option>
+                <option value="medium">1 to 5 km</option>
+                <option value="long">Over 5 km</option>
+              </NativeSelect.Field>
+              <NativeSelect.Indicator />
+            </NativeSelect.Root>
+            <Switch size="sm" checked={active.popular} onCheckedChange={({checked}) => change({popular: checked})}>
+              {POPULAR_ATHLETES} people or more
+            </Switch>
+            {0 < moreCount && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  change({sport: null, length: null, popular: false, held: false, hideHeld: false, top10: false})
+                }
+              >
+                Clear
+              </Button>
+            )}
+          </HStack>
+        )}
 
         {0 === list.length ? (
           <Text color="fg.muted" paddingY="20px">
