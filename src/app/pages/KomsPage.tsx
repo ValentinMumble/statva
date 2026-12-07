@@ -13,9 +13,9 @@ import {
   Stack,
   Text,
 } from '@chakra-ui/react';
-import {LuCrown, LuSlidersHorizontal} from 'react-icons/lu';
+import {LuCrown, LuLocateFixed, LuSlidersHorizontal} from 'react-icons/lu';
 import {useQuery} from '@tanstack/react-query';
-import {LatLngBounds, LatLngExpression} from 'leaflet';
+import {DomEvent, LatLngBounds, LatLngExpression} from 'leaflet';
 import {CircleMarker, Polyline, Popup, useMap} from 'react-leaflet';
 import {Link} from 'react-router';
 import {useLocalStorage} from 'usehooks-ts';
@@ -216,6 +216,8 @@ type HuntMapProps = {
   picked: Segment | null;
   shape: number[][] | null;
   onPick: (id: string) => void;
+  // The rider's position, once the map's button has asked the device for it.
+  onLocated: (position: [number, number]) => void;
 };
 
 /** Brings the map onto the picked segment, and back onto them all once it is let go. */
@@ -239,7 +241,57 @@ const Focus = ({points, all}: {points: number[][] | null; all: number[][]}) => {
   return null;
 };
 
-const HuntMap = ({segments, center, locale, position, picked, shape, onPick}: HuntMapProps) => {
+// The closest the map goes to the rider's own position.
+const LOCATE_ZOOM = 13;
+
+/**
+ * A button on the map, under the zoom ones and in their style, that asks the device where it is,
+ * goes there and marks the spot with a blue dot.
+ */
+const LocateButton = ({onLocated}: {onLocated: (position: [number, number]) => void}) => {
+  const map = useMap();
+  const ref = useRef<HTMLDivElement>(null);
+
+  // A click on the button is no click on the map (which would drag or zoom it).
+  useEffect(() => {
+    if (null !== ref.current) DomEvent.disableClickPropagation(ref.current);
+  }, []);
+
+  const locate = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    if (!('geolocation' in navigator)) {
+      toaster.create({title: 'This device cannot say where it is'});
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      ({coords}) => {
+        onLocated([coords.latitude, coords.longitude]);
+        map.setView([coords.latitude, coords.longitude], Math.max(map.getZoom(), LOCATE_ZOOM));
+      },
+      () => toaster.create({title: 'Your position could not be read'}),
+    );
+  };
+
+  return (
+    <div className="leaflet-top leaflet-left" style={{marginTop: '74px'}}>
+      <div ref={ref} className="leaflet-control leaflet-bar leaflet-control-zoom">
+        <a
+          href="#"
+          role="button"
+          title="Show where I am"
+          aria-label="Show where I am"
+          style={{display: 'flex', alignItems: 'center', justifyContent: 'center'}}
+          onClick={locate}
+        >
+          <LuLocateFixed />
+        </a>
+      </div>
+    </div>
+  );
+};
+
+const HuntMap = ({segments, center, locale, position, picked, shape, onPick, onLocated}: HuntMapProps) => {
   const placed = segments.filter(({start, end}) => 2 === start.length && 2 === end.length);
   // The picked segment gets its dot even when it is not among the closest. The thin lines stay
   // those of the closest alone: changing them would send the map back onto them all.
@@ -264,6 +316,7 @@ const HuntMap = ({segments, center, locale, position, picked, shape, onPick}: Hu
       height="360px"
     >
       <Focus points={pickedLine} all={placed.flatMap(({start, end}) => [start, end])} />
+      <LocateButton onLocated={onLocated} />
       {null !== pickedLine && (
         <Polyline positions={pickedLine as LatLngExpression[]} pathOptions={{color: PICKED_COLOR, weight: 5}} />
       )}
@@ -587,7 +640,8 @@ const KomsPage = () => {
                 segments={onMap}
                 center={mapCenter}
                 locale={locale}
-                position={NEAR === where ? position : null}
+                position={position}
+                onLocated={setPosition}
                 picked={picked}
                 shape={shape ?? null}
                 onPick={pickFromMap}

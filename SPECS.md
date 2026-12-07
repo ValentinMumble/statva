@@ -362,7 +362,8 @@ them.
   where it ends; a dot's popup gives the gap and the link. A click on a row picks its segment:
   the map goes to it and draws its real shape in orange (one Strava read, a straight line until
   it comes), the row is marked, and a second click lets go. A click on a dot picks it too and
-  brings its row into view. On a computer the map stays in view while the list scrolls.
+  brings its row into view. On a computer the map stays in view while the list scrolls. A button under the zoom ones asks
+  the device where it is, goes there and marks it with a blue dot.
 - **Where it comes from**: each activity's details list its segment efforts; Statva keeps, per
   segment, the best time, the day and activity it was set in, the tries and a top 10 place
   (segments Strava flags as hazardous are left out, as it ranks nobody there). The fastest time
