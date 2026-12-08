@@ -243,6 +243,26 @@ describe('the segments of the KOM hunt', () => {
     expect(report).toMatchObject({komsLeft: 1, limited: false});
   });
 
+  it('stops reading at its deadline, and reads an activity again when it was cut before the end', async () => {
+    const fake = install();
+    fake.login('42');
+    fake.strava.activities = [ride(1001, [effort(7, 300)])];
+    fake.strava.segments = {'7': {xoms: {kom: '4:10'}}};
+    const stored = JSON.stringify({...fake.strava.activities[0], segment_efforts: []});
+    fake.run(['hset', 'athlete:42:details', '1001', stored]);
+    fake.run(['hset', 'athlete:42:activities', '1001', stored]);
+
+    // No time left: nothing is asked of Strava, and the activity is still to read.
+    const cut = await backfillSegments('42', Date.now(), Date.now() - 1);
+    expect(fake.strava.calls).toEqual([]);
+    expect(cut).toMatchObject({activitiesLeft: 1, limited: false});
+    expect(fake.read('athlete:42:segment-activities')['1001']).toBeUndefined();
+
+    const next = await backfillSegments('42');
+    expect(next).toMatchObject({activitiesLeft: 0, komsLeft: 0, changed: true});
+    expect(fake.read('athlete:42:segment-activities')['1001']).toBe(1);
+  });
+
   it('fills the segments in with the backfill, after details and power', async () => {
     const fake = install();
     fake.login('42');

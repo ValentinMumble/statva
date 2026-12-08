@@ -24,6 +24,9 @@ const ACTIVITIES_PER_CALL = 6;
 const KOMS_PER_CALL = 18;
 // Stored summaries checked at once for activities that cannot have segments.
 const SKIP_BATCH = 50;
+// A call stops reading after this long, well inside the 60 seconds its function is given: the
+// next call carries on.
+const CALL_MS = 40000;
 
 const DAY_MS = 86400000;
 // A segment within reach is read again each month, as its fastest time may fall; the others
@@ -117,12 +120,16 @@ const visitsOf = (detail: StravaActivity): Map<string, SegmentVisit> => {
  * more try. Reading the same activity again changes nothing but a better time.
  */
 const foldEfforts = async (athleteId: string, detail: StravaActivity): Promise<number> => {
+  // Noted as read last, once its segments are stored: a call cut short reads it again.
   const readKey = athleteKey(athleteId, READ_ACTIVITIES);
   const firstRead = null === (await redis().hget(readKey, detail.id));
-  await redis().hset(readKey, {[detail.id]: 1});
 
   const visits = visitsOf(detail);
-  if (0 === visits.size) return 0;
+  if (0 === visits.size) {
+    await redis().hset(readKey, {[detail.id]: 1});
+
+    return 0;
+  }
 
   const segmentsKey = athleteKey(athleteId, SEGMENTS);
   const stored = (await redis().hmget<Record<string, StoredSegment | null>>(segmentsKey, ...visits.keys())) ?? {};
@@ -170,6 +177,7 @@ const foldEfforts = async (athleteId: string, detail: StravaActivity): Promise<n
 
   if (0 < Object.keys(changed).length) await redis().hset(segmentsKey, changed);
   if (0 < Object.keys(due).length) await redis().hset(athleteKey(athleteId, DUE), due);
+  await redis().hset(readKey, {[detail.id]: 1});
 
   return Object.keys(changed).length;
 };
@@ -192,7 +200,10 @@ const canHaveEfforts = (summary: StravaActivity | null | undefined): boolean =>
  * stored details hold no efforts, so each is read from Strava again. Those that cannot have any
  * (indoors, typed in by hand) are noted at once.
  */
-const readOlderActivities = async (athleteId: string): Promise<{left: number; changed: boolean; limited: boolean}> => {
+const readOlderActivities = async (
+  athleteId: string,
+  deadline: number,
+): Promise<{left: number; changed: boolean; limited: boolean}> => {
   const pending = await unreadActivities(athleteId);
   let read = 0;
   let done = 0;
@@ -210,7 +221,7 @@ const readOlderActivities = async (athleteId: string): Promise<{left: number; ch
     }
 
     for (const id of ids.filter(id => canHaveEfforts(summaries[id]))) {
-      if (read >= ACTIVITIES_PER_CALL || !canBackfill(await readUsage()))
+      if (read >= ACTIVITIES_PER_CALL || deadline <= Date.now() || !canBackfill(await readUsage()))
         return {left: pending.length - done, changed, limited: false};
 
       const response = await stravaGet(athleteId, `activities/${id}`);
@@ -284,6 +295,7 @@ const readRecords = async (
   athleteId: string,
   due: string[],
   now: number,
+  deadline: number,
 ): Promise<{left: number; changed: boolean; limited: boolean}> => {
   const dueKey = athleteKey(athleteId, DUE);
   const segmentsKey = athleteKey(athleteId, SEGMENTS);
@@ -302,7 +314,8 @@ const readRecords = async (
       done++;
       continue;
     }
-    if (!canBackfill(await readUsage())) return {left: due.length - done, changed: 0 < done, limited: false};
+    if (deadline <= Date.now() || !canBackfill(await readUsage()))
+      return {left: due.length - done, changed: 0 < done, limited: false};
 
     const response = await stravaGet(athleteId, `segments/${id}`);
     if (429 === response.status) return {left: due.length - done, changed: 0 < done, limited: true};
@@ -342,16 +355,21 @@ const orderOnce = async (athleteId: string): Promise<void> => {
 };
 
 /**
- * Fills in the KOM hunt, a little per call, while the shared rate limit has room: the efforts of
- * older activities first, then the fastest times of the segments found.
+ * Fills in the KOM hunt, a little per call, while the shared rate limit has room and until the
+ * deadline (a clock time): the efforts of older activities first, then the fastest times of the
+ * segments found.
  */
-const backfillSegments = async (athleteId: string, now = Date.now()): Promise<SegmentsReport> => {
+const backfillSegments = async (
+  athleteId: string,
+  now = Date.now(),
+  deadline = Date.now() + CALL_MS,
+): Promise<SegmentsReport> => {
   await orderOnce(athleteId);
-  const activities = await readOlderActivities(athleteId);
+  const activities = await readOlderActivities(athleteId, deadline);
   const due = await dueSegments(athleteId, now);
   const records = activities.limited
     ? {left: due.length, changed: false, limited: true}
-    : await readRecords(athleteId, due, now);
+    : await readRecords(athleteId, due, now, deadline);
 
   return {
     activitiesLeft: activities.left,
@@ -361,5 +379,5 @@ const backfillSegments = async (athleteId: string, now = Date.now()): Promise<Se
   };
 };
 
-export {backfillSegments, foldEfforts, READ_ACTIVITIES, DUE as SEGMENTS_DUE, secondsOf, SEGMENTS};
+export {backfillSegments, CALL_MS, foldEfforts, READ_ACTIVITIES, DUE as SEGMENTS_DUE, secondsOf, SEGMENTS};
 export type {SegmentsReport, StoredSegment};

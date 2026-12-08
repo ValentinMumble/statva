@@ -4,7 +4,15 @@ import {athleteKey} from './keys.js';
 import {analysePower, PowerAnalysis, PowerStreams} from './power.js';
 import {redis} from './redis.js';
 import {RideRule, ruleUpdate, RuledActivity} from './rules.js';
-import {backfillSegments, foldEfforts, READ_ACTIVITIES, SEGMENTS, SEGMENTS_DUE, SegmentsReport} from './segments.js';
+import {
+  backfillSegments,
+  CALL_MS,
+  foldEfforts,
+  READ_ACTIVITIES,
+  SEGMENTS,
+  SEGMENTS_DUE,
+  SegmentsReport,
+} from './segments.js';
 import {stravaGet, stravaPut} from './strava.js';
 import {newestFirst, readStravaJson, withStringIds} from './strava-ids.js';
 
@@ -332,6 +340,8 @@ const syncActivities = async (athleteId: string): Promise<SyncReport> => {
  * KOM hunt.
  */
 const backfillActivities = async (athleteId: string): Promise<BackfillReport> => {
+  // The whole call, details and power included, stops reading in time for its function's limit.
+  const deadline = Date.now() + CALL_MS;
   const missing = await missingDetails(athleteId);
   const detailIds: string[] = [];
   let limited = false;
@@ -350,7 +360,7 @@ const backfillActivities = async (athleteId: string): Promise<BackfillReport> =>
 
   // Normalized power for activities stored before Statva worked it out, with what room is left.
   const power = limited ? {ids: [], limited: false} : await backfillPower(athleteId);
-  const segments = limited || power.limited ? null : await backfillSegments(athleteId);
+  const segments = limited || power.limited ? null : await backfillSegments(athleteId, Date.now(), deadline);
 
   return {
     detailIds: [...detailIds, ...power.ids],

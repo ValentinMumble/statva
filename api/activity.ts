@@ -32,8 +32,9 @@ import {changeActivity, refreshActivity} from './_lib/sync.js';
  * per deployment.
  */
 
-// Reading up to 10 activities, uploading and waiting for Strava takes longer than the default.
-export const maxDuration = 60;
+// Reading up to 10 activities, uploading and waiting for Strava takes longer than the default 10
+// seconds: vercel.json gives this function 60 (an exported maxDuration is not read for functions
+// outside a framework).
 
 // Notes are free text; this only keeps a request from being huge.
 const MAX_NOTE = 10_000;
