@@ -106,9 +106,21 @@ describe('the list to chase', () => {
   });
 
   it('shows the place read from Strava, else the top 10 place of the day', () => {
-    expect(placeOf({rank: 4, place: {place: 12, of: 500, at: 7}})).toEqual({place: 12, of: 500, readAt: 7});
-    expect(placeOf({rank: 4, place: null})).toEqual({place: 4, of: null, readAt: null});
-    expect(placeOf({rank: null})).toBeNull();
+    const times = {best: 110, kom: 100};
+
+    expect(placeOf({...times, rank: 4, place: {place: 12, of: 500, at: 7}})).toEqual({place: 12, of: 500, readAt: 7});
+    expect(placeOf({...times, rank: 4, place: null})).toEqual({place: 4, of: null, readAt: null});
+    expect(placeOf({...times, rank: null})).toBeNull();
+  });
+
+  it('drops a first place of the day that has since been beaten', () => {
+    // First when ridden, but the fastest time is now quicker: second at best, nobody knows where.
+    expect(placeOf({best: 1595, kom: 1492, rank: 1})).toBeNull();
+    // Still the fastest, or the fastest time not read yet: the first place stands.
+    expect(placeOf({best: 100, kom: 100, rank: 1})).toEqual({place: 1, of: null, readAt: null});
+    expect(placeOf({best: 100, kom: null, rank: 1})).toEqual({place: 1, of: null, readAt: null});
+    // Strava's own page said where they stand now: that is kept.
+    expect(placeOf({best: 110, kom: 100, rank: 1, place: {place: 2, of: 39, at: 7}})?.place).toBe(2);
   });
 
   it('keeps the segments of one town, or those starting near a point', () => {

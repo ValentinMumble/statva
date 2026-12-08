@@ -88,17 +88,21 @@ type HuntSort = 'share' | 'seconds' | 'athletes' | 'place';
 
 /**
  * The rider's place to show: the one read from Strava's page when there is one (with out of how
- * many, and when), else the best top 10 place an effort landed in, as it was that day.
+ * many, and when), else the best top 10 place an effort landed in, as it was that day. A first
+ * place of the day that has since been beaten (the fastest time is now quicker than the rider's
+ * best) is no place any more: they are second at best, and nothing says how far down.
  */
-const placeOf = ({
-  place,
-  rank,
-}: Pick<Segment, 'place' | 'rank'>): {place: number; of: number | null; readAt: number | null} | null =>
-  null != place
-    ? {place: place.place, of: place.of, readAt: place.at}
-    : null === rank
-      ? null
-      : {place: rank, of: null, readAt: null};
+const placeOf = (
+  segment: Pick<Segment, 'place' | 'rank' | 'best' | 'kom'>,
+): {place: number; of: number | null; readAt: number | null} | null => {
+  const {place, rank} = segment;
+  if (null != place) return {place: place.place, of: place.of, readAt: place.at};
+  if (null === rank) return null;
+
+  const beaten = 1 === rank && 0 < (gapOf(segment)?.seconds ?? 0);
+
+  return beaten ? null : {place: rank, of: null, readAt: null};
+};
 
 const isNear = ({start}: Pick<Segment, 'start'>, [lat, lng]: number[]): boolean =>
   2 === start.length && haversine({lat, lng}, {lat: start[0], lng: start[1]}) <= NEAR_KM * 1000;
