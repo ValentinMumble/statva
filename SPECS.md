@@ -351,10 +351,13 @@ them.
   "4th" when an effort landed in the top 10, the only places Strava tells apps (a first place
   of the day that someone has since beaten shows no place: the rider is second at best); the rider's best (opens that activity) against
   the fastest time, and for rides the two speeds. 50 rows, then "Show more".
+- **Search**: a box over the filters keeps the segments whose name or town holds every word
+  typed, whatever the case or accents (for the visit only).
 - **Filters**, kept on the device. Always shown: climbs, flat or descents (all by default),
   where (anywhere, "Near me": segments starting within 25 km of the device's position, asked for
   then and shown as a blue dot on the map, or one of the 60 towns with the most segments, with
-  their counts), and the order (closest in %, closest in seconds, most ridden, best place).
+  their counts), and the order (closest in %, closest in seconds, most ridden, best place; segments equal
+  on it, those with no place say, go by the closest in %).
   Behind a **Filters** button, which counts the ones in use: places (every place, without the
   1st places, only the 1st places, in the top 10), sport (when there is more than one), length
   (under 1 km, 1 to 5 km, over 5 km), "100 people or more" (a record means little where few

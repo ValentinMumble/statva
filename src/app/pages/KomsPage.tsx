@@ -7,13 +7,16 @@ import {
   Group,
   HStack,
   Icon,
+  IconButton,
+  Input,
+  InputGroup,
   Link as ChakraLink,
   NativeSelect,
   Spinner,
   Stack,
   Text,
 } from '@chakra-ui/react';
-import {LuCrown, LuLocateFixed, LuSlidersHorizontal} from 'react-icons/lu';
+import {LuCrown, LuLocateFixed, LuSearch, LuSlidersHorizontal, LuX} from 'react-icons/lu';
 import {useQuery} from '@tanstack/react-query';
 import {DomEvent, LatLngBounds, LatLngExpression} from 'leaflet';
 import {CircleMarker, Polyline, Popup, useMap} from 'react-leaflet';
@@ -380,6 +383,8 @@ const KomsPage = () => {
   const mapRef = useRef<HTMLDivElement>(null);
   // Where to hunt: anywhere, around the rider (their position is asked for then), or one town.
   const [where, setWhere] = useLocalStorage<string>('koms-where', ALL);
+  // A name or a town to look for: for this visit only.
+  const [search, setSearch] = useState('');
   const [position, setPosition] = useState<[number, number] | null>(null);
 
   useEffect(() => {
@@ -409,8 +414,9 @@ const KomsPage = () => {
       sport: null !== filters.sport && sports.includes(filters.sport) ? filters.sport : null,
       town,
       around: NEAR === where ? position : null,
+      search,
     }),
-    [filters, sports, town, where, position],
+    [filters, sports, town, where, position, search],
   );
   const list = useMemo(() => huntList(segments, active, sort), [segments, active, sort]);
   const change = (update: Partial<HuntFilters>) => {
@@ -502,6 +508,29 @@ const KomsPage = () => {
 
       <Panel title={active.held ? 'Your 1st places' : 'Closest to the fastest time'}>
         <HStack gap="10px" flexWrap="wrap">
+          <InputGroup
+            flex="1"
+            minWidth="200px"
+            startElement={<LuSearch />}
+            endElement={
+              '' === search ? undefined : (
+                <IconButton aria-label="Clear the search" size="xs" variant="ghost" onClick={() => setSearch('')}>
+                  <LuX />
+                </IconButton>
+              )
+            }
+          >
+            <Input
+              size="sm"
+              placeholder="Search a segment or a town"
+              value={search}
+              onChange={({target}) => {
+                setSearch(target.value);
+                setRows(ROWS);
+              }}
+              onKeyDown={({key}) => 'Escape' === key && setSearch('')}
+            />
+          </InputGroup>
           <SegmentedControl
             size="sm"
             value={active.terrain ?? ALL}

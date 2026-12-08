@@ -140,6 +140,25 @@ describe('the list to chase', () => {
     ]);
   });
 
+  it('searches names and towns, whatever the case or accents', () => {
+    const named = [
+      segment('erdre', 110, 100, {name: 'De l’Erdre à la Loire', city: 'Sucé-sur-Erdre'}),
+      segment('launay', 105, 100, {name: 'Boulevard de Launay', city: 'Nantes'}),
+    ];
+
+    expect(huntList(named, {...ALL, search: 'erdre a la'}).map(({id}) => id)).toEqual(['erdre']);
+    expect(huntList(named, {...ALL, search: 'SUCE'}).map(({id}) => id)).toEqual(['erdre']);
+    expect(huntList(named, {...ALL, search: 'nantes launay'}).map(({id}) => id)).toEqual(['launay']);
+    expect(huntList(named, {...ALL, search: '  '})).toHaveLength(2);
+    expect(huntList(named, {...ALL, search: 'ventoux'})).toHaveLength(0);
+  });
+
+  it('puts the closest first among the segments with no place, when sorting by place', () => {
+    const unplaced = [segment('far', 150, 100), segment('near', 104, 100), segment('third', 130, 100, {rank: 3})];
+
+    expect(huntList(unplaced, ALL, 'place').map(({id}) => id)).toEqual(['third', 'near', 'far']);
+  });
+
   it('lists the records held on their own, or leaves them out', () => {
     expect(huntList(segments, {...ALL, held: true}).map(({id}) => id)).toEqual(['held']);
     expect(huntList(segments, {...ALL, hideHeld: true}).map(({id}) => id)).toEqual([

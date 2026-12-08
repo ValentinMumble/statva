@@ -28,8 +28,8 @@ into a home page, stats, records and an explorer map.
 - **Records:** all-time totals, the hall of fame, Eddington by year, and the explorer tiles
   you have ridden, with the biggest square and the yard as Squadrats defines them.
 - **KOM hunt:** the segments you have ridden, the closest to their fastest time first, with
-  your records on top, your place where it is known, filters and a map that shows the segment
-  you click. It fills in over about a week, within Strava's limits.
+  your records on top, your place where it is known, a search, filters and a map that shows the
+  segment you click. It fills in over about a week, within Strava's limits.
 - **Ride weather:** a Strava route, a Komoot tour or a route from prendslaroue.fr's GPX tool, ridden at your own pace (or a speed you
   pick) from a day and time, with stops, either way round, with the forecast at each part of the route
   when you get there and the wind as head or tail wind, like Epic Ride Weather. Advice on
