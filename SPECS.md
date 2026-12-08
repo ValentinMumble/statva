@@ -348,7 +348,8 @@ them.
   people did it; the gap as a share of the record and in
   time, the one the list is ordered by first (green within 5%, orange within 10%), with the rider's place beside it as an
   orange badge: "2nd of 3,749" when it was read from Strava's own segment page (below), else
-  "4th" when an effort landed in the top 10, the only places Strava tells apps; the rider's best (opens that activity) against
+  "4th" when an effort landed in the top 10, the only places Strava tells apps (a first place
+  of the day that someone has since beaten shows no place: the rider is second at best); the rider's best (opens that activity) against
   the fastest time, and for rides the two speeds. 50 rows, then "Show more".
 - **Filters**, kept on the device. Always shown: climbs, flat or descents (all by default),
   where (anywhere, "Near me": segments starting within 25 km of the device's position, asked for
