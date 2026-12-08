@@ -1,4 +1,5 @@
 import {haversine} from './ride-weather';
+import {normalizeString} from './util';
 
 /**
  * The KOM hunt: the segments a rider has ridden, with their best time and the fastest time
@@ -82,6 +83,8 @@ type HuntFilters = {
   // Only the segments of one town, or starting near a point ([latitude, longitude]).
   town?: string | null;
   around?: number[] | null;
+  // Only the segments whose name or town holds every word typed, whatever the case or accents.
+  search?: string;
 };
 
 type HuntSort = 'share' | 'seconds' | 'athletes' | 'place';
@@ -107,9 +110,17 @@ const placeOf = (
 const isNear = ({start}: Pick<Segment, 'start'>, [lat, lng]: number[]): boolean =>
   2 === start.length && haversine({lat, lng}, {lat: start[0], lng: start[1]}) <= NEAR_KM * 1000;
 
+const isSearched = ({name, city}: Pick<Segment, 'name' | 'city'>, search: string): boolean => {
+  const text = normalizeString(`${name} ${city ?? ''}`);
+
+  return normalizeString(search)
+    .split(/\s+/)
+    .every(word => text.includes(word));
+};
+
 const matches = (
   segment: Segment,
-  {sport, terrain, length, popular, held, hideHeld, top10, town, around}: HuntFilters,
+  {sport, terrain, length, popular, held, hideHeld, top10, town, around, search}: HuntFilters,
 ): boolean =>
   (null === sport || sport === segment.sport) &&
   (null === terrain || terrain === segmentTerrain(segment)) &&
@@ -118,6 +129,7 @@ const matches = (
   (!top10 || (placeOf(segment)?.place ?? Infinity) <= 10) &&
   (null == town || town === segment.city) &&
   (null == around || isNear(segment, around)) &&
+  (undefined === search || '' === search.trim() || isSearched(segment, search.trim())) &&
   (!held || isHeld(segment)) &&
   (!hideHeld || !isHeld(segment));
 
@@ -140,6 +152,8 @@ const huntList = (segments: Segment[], filters: HuntFilters, sort: HuntSort = 's
     .sort(
       (first, second) =>
         by[sort](first) - by[sort](second) ||
+        // Equal on that (the segments with no place, say): the closest first.
+        by.share(first) - by.share(second) ||
         (second.athletes ?? 0) - (first.athletes ?? 0) ||
         first.name.localeCompare(second.name),
     );
