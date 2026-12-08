@@ -378,7 +378,8 @@ them.
   from their own browser, on request, for the closest segments.
 - **Filling in**: activities stored before the hunt hold no efforts, so each is read from Strava
   again, newest first (indoor, virtual and typed-in ones are skipped). This rides on the backfill
-  (11.3), 6 activities and 18 fastest times per call, within 90% of Strava's limit: about 900
+  (11.3), 6 activities and 18 fastest times per call (a call stops reading after 40 seconds, inside
+  the 60 its function is given in `vercel.json`), within 90% of Strava's limit: about 900
   reads a day, so a long history takes about a week. While the page is open it keeps asking,
   shows what is left, and waits for the next quarter hour when the limit has no room.
 
