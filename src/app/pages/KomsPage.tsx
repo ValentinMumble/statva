@@ -114,6 +114,14 @@ const fillNote = ({activities, fastestTimes, waiting}: SegmentsFill, locale: str
 };
 
 /** One segment: what it is, the rider's best against the fastest time, and the gap between them. */
+/** The day of the rider's best time, which is the day they took their place: "best 14 May 2023". */
+const bestDay = (segment: Segment, locale: string): string | null => {
+  const day = new Date(`${segment.bestDate.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(day.getTime())) return null;
+
+  return `best ${day.toLocaleDateString(locale, {day: 'numeric', month: 'short', year: 'numeric'})}`;
+};
+
 type SegmentRowProps = {
   segment: Segment;
   locale: string;
@@ -137,6 +145,7 @@ const SegmentRow = ({segment, locale, sort, picked, onPick}: SegmentRowProps) =>
     `${TERRAIN_ARROWS[segmentTerrain(segment)]} ${number(segment.grade, locale, 1)} %`,
     1 === segment.tries ? '1 try' : `${number(segment.tries, locale)} tries`,
     null === segment.athletes ? null : `${number(segment.athletes, locale)} people`,
+    bestDay(segment, locale),
   ].filter(fact => null !== fact && '' !== fact);
   // A record held is a first place, whatever place was noted.
   const tint = PODIUM_TINTS[held ? 1 : (place?.place ?? 0)];
