@@ -345,7 +345,7 @@ them.
   The podium rows carry a tint of their medal (gold for a record held, silver for 2nd, bronze
   for 3rd). Each row: name (opens the segment on Strava) with its sport's icon
   (a bike, a runner...); town, length, grade with an arrow up, level or down (2% either way is flat), tries, how many
-  people did it; the gap as a share of the record and in
+  people did it, the day of the rider's best time ("best 14 May 2023"); the gap as a share of the record and in
   time, the one the list is ordered by first (green within 5%, orange within 10%), with the rider's place beside it as an
   orange badge: "2nd of 3,749" when it was read from Strava's own segment page (below), else
   "4th" when an effort landed in the top 10, the only places Strava tells apps (a first place
