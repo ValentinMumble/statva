@@ -65,6 +65,30 @@ describe('sync', () => {
     expect(detail.description).toBe('notes');
     expect(detail.segment_efforts).toEqual([{kom_rank: 1}]);
     expect(detail.laps).toBeUndefined();
+    // The full track only: the summary holds the light one.
+    expect(detail.map).toEqual({id: 'a1003', polyline: 'abcdef'});
+  });
+
+  it('leaves out what Strava sends that nothing reads, from the list and from the details', async () => {
+    const fake = install();
+    fake.login('42');
+    fake.strava.activities = makeActivities(25);
+
+    await syncActivities('42');
+    // 1025 got its details with the sync, 1001 is still as Strava's list sent it.
+    const stored = [
+      fake.read('athlete:42:activities')['1025'],
+      fake.read('athlete:42:details')['1025'],
+      fake.read('athlete:42:activities')['1001'],
+    ] as Record<string, unknown>[];
+
+    expect(fake.read('athlete:42:details')['1001']).toBeUndefined();
+    for (const activity of stored) {
+      expect(activity.name).toBeDefined();
+      expect(activity.resource_state).toBeUndefined();
+      expect(activity.utc_offset).toBeUndefined();
+      expect(activity.upload_id).toBeUndefined();
+    }
   });
 
   it('fetches the details of the newest new activities with the sync, and backfills the rest', async () => {
@@ -367,6 +391,37 @@ describe('store', () => {
     const response = await storeCall('42', {command: 'hmget', name: 'events', fields: ['a', 'b', 'missing']});
 
     expect(await response.json()).toEqual({a: {type: 'chain'}, b: {type: 'tire'}, missing: null});
+  });
+
+  it('serves segments by field name, stored as lists or, before that, by field name', async () => {
+    const fake = install();
+    const named = {id: '8', name: 'Old', sport: 'Ride', best: 90, bestActivity: '1001', start: [48.2, -4.1], end: []};
+    fake.run(['hset', 'athlete:42:segments', '8', JSON.stringify(named)]);
+    fake.run([
+      'hset',
+      'athlete:42:segments',
+      '7',
+      '["New","Ride",1200,4.5,0,48.2,-4.1,48.21,-4.12,null,250,"2026-11-08","1002",3,null,null,null,null,null]',
+    ]);
+
+    const page = (await (await storeCall('42', {command: 'hpage', name: 'segments', page: 0})).json()) as {
+      entries: Record<string, unknown>;
+    };
+    const one = await (await storeCall('42', {command: 'hget', name: 'segments', field: '7'})).json();
+
+    expect(page.entries['8']).toEqual(named);
+    expect(page.entries['7']).toMatchObject({
+      id: '7',
+      name: 'New',
+      start: [48.2, -4.1],
+      end: [48.21, -4.12],
+      city: null,
+      best: 250,
+      bestActivity: '1002',
+      tries: 3,
+      kom: null,
+    });
+    expect(one).toEqual(page.entries['7']);
   });
 
   it('serves activities stored with number ids with string ids', async () => {

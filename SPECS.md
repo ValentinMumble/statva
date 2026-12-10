@@ -687,12 +687,12 @@ adds that prefix itself, so no request can reach another rider's data or the tok
 
 | Name | Holds | Written by |
 |---|---|---|
-| `activities` | Summaries for the list (no notes, photos or full track) | server |
-| `details` | Full activities, cut down (no splits or laps, segment efforts reduced to the KOM rank), with the power analysis | server |
+| `activities` | Summaries for the list (no notes, photos or full track), without the Strava fields nothing reads | server |
+| `details` | Full activities, cut down (no splits or laps, none of the Strava fields nothing reads, segment efforts reduced to the KOM rank, the full track without the light one the summary holds), with the power analysis | server |
 | `sync` | History progress and the newest start time | server |
 | `power` | Activities whose power is worked out (0 without a power meter) | server |
 | `club` | The club's calendar read from its website, and when it was read | server |
-| `segments` | The segments ridden: best time, tries, fastest time known (7.5) | server |
+| `segments` | The segments ridden: best time, tries, fastest time known (7.5). Each is a list of values in a fixed order (no field names, places to a metre); the store route serves them by field name | server |
 | `events`, `labels`, `ftp_tests`, `expenses`, `settings` | What the rider enters | rider |
 | `places` | The rider's place on a segment, noted from Strava's page (7.5) | rider |
 | `merge` | A merge Strava refused, with its file, until uploaded again or forgotten | server, never read by the browser |

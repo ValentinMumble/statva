@@ -73,6 +73,82 @@ type StoredSegment = {
   efforts: number | null;
 };
 
+// A place on the map as stored: to 5 decimals, about a metre.
+const rounded = (value: number | undefined): number | null =>
+  Number.isFinite(value) ? Math.round((value as number) * 1e5) / 1e5 : null;
+
+/**
+ * A segment as stored: its values in a fixed order, with no field names and no id (the hash
+ * field is the id). Field names were half of every entry, on thousands of segments. The order
+ * never changes: a new value goes at the end.
+ */
+const packSegment = (segment: StoredSegment): unknown[] => [
+  segment.name,
+  segment.sport,
+  segment.distance,
+  segment.grade,
+  segment.climb,
+  rounded(segment.start[0]),
+  rounded(segment.start[1]),
+  rounded(segment.end[0]),
+  rounded(segment.end[1]),
+  segment.city,
+  segment.best,
+  segment.bestDate,
+  segment.bestActivity,
+  segment.tries,
+  segment.rank,
+  segment.kom,
+  segment.komAt,
+  segment.athletes,
+  segment.efforts,
+];
+
+const placeOf = (latitude: unknown, longitude: unknown): number[] =>
+  'number' === typeof latitude && 'number' === typeof longitude ? [latitude, longitude] : [];
+
+/** A stored segment read back, whether stored as a list of values or, before that, by field name. */
+const unpackSegment = (id: string, stored: unknown): StoredSegment | null => {
+  if (null === stored || undefined === stored) return null;
+  if (!Array.isArray(stored)) return {...(stored as StoredSegment), id};
+
+  const [name, sport, distance, grade, climb, startLat, startLng, endLat, endLng, city, best, bestDate, bestActivity] =
+    stored;
+  const [tries, rank, kom, komAt, athletes, efforts] = stored.slice(13);
+
+  return {
+    id,
+    name,
+    sport,
+    distance,
+    grade,
+    climb,
+    start: placeOf(startLat, startLng),
+    end: placeOf(endLat, endLng),
+    city: city ?? null,
+    best,
+    bestDate,
+    bestActivity: String(bestActivity),
+    tries,
+    rank: rank ?? null,
+    kom: kom ?? null,
+    komAt: komAt ?? null,
+    athletes: athletes ?? null,
+    efforts: efforts ?? null,
+  };
+};
+
+/** Stored segments by id, read back from either shape; one that is not stored is left out. */
+const unpackSegments = (stored: Record<string, unknown> | null): Record<string, StoredSegment> =>
+  Object.fromEntries(
+    Object.entries(stored ?? {})
+      .map(([id, value]) => [id, unpackSegment(String(id), value)] as const)
+      .filter((entry): entry is readonly [string, StoredSegment] => null !== entry[1]),
+  );
+
+const packSegments = (segments: Record<string, StoredSegment>): Record<string, unknown[]> =>
+  Object.fromEntries(Object.entries(segments).map(([id, segment]) => [id, packSegment(segment)]));
+
 type SegmentsReport = {activitiesLeft: number; komsLeft: number; changed: boolean; limited: boolean};
 
 /** A time as Strava writes it on a segment: "43s", "7:05" or "1:02:03", in seconds. */
@@ -132,7 +208,7 @@ const foldEfforts = async (athleteId: string, detail: StravaActivity): Promise<n
   }
 
   const segmentsKey = athleteKey(athleteId, SEGMENTS);
-  const stored = (await redis().hmget<Record<string, StoredSegment | null>>(segmentsKey, ...visits.keys())) ?? {};
+  const stored = unpackSegments(await redis().hmget<Record<string, unknown>>(segmentsKey, ...visits.keys()));
   const changed: Record<string, StoredSegment> = {};
   const due: Record<string, number> = {};
 
@@ -175,7 +251,7 @@ const foldEfforts = async (athleteId: string, detail: StravaActivity): Promise<n
     else if (improved) due[id] = DUE_FIRST;
   }
 
-  if (0 < Object.keys(changed).length) await redis().hset(segmentsKey, changed);
+  if (0 < Object.keys(changed).length) await redis().hset(segmentsKey, packSegments(changed));
   if (0 < Object.keys(due).length) await redis().hset(athleteKey(athleteId, DUE), due);
   await redis().hset(readKey, {[detail.id]: 1});
 
@@ -304,7 +380,7 @@ const readRecords = async (
 
   const profile = await redis().get<{sex?: string}>(athleteKey(athleteId, 'profile'));
   const record = 'F' === profile?.sex ? 'qom' : 'kom';
-  const stored = (await redis().hmget<Record<string, StoredSegment | null>>(segmentsKey, ...ids)) ?? {};
+  const stored = unpackSegments(await redis().hmget<Record<string, unknown>>(segmentsKey, ...ids));
   let done = 0;
 
   for (const id of ids) {
@@ -326,7 +402,7 @@ const readRecords = async (
       await redis().hdel(dueKey, id);
     } else if (response.ok) {
       const updated = withRecord(segment, await readStravaJson<StravaSegment>(response), record, now);
-      await redis().hset(segmentsKey, {[id]: updated});
+      await redis().hset(segmentsKey, {[id]: packSegment(updated)});
       await redis().hset(dueKey, {[id]: nextDue(updated, now)});
     } else {
       // Strava could not say now: asked again tomorrow.
@@ -344,7 +420,7 @@ const orderOnce = async (athleteId: string): Promise<void> => {
   if (ORDER === Number(await redis().hget(syncKey, ORDER_FIELD))) return;
 
   const segments = Object.values(
-    (await redis().hgetall<Record<string, StoredSegment>>(athleteKey(athleteId, SEGMENTS))) ?? {},
+    unpackSegments(await redis().hgetall<Record<string, unknown>>(athleteKey(athleteId, SEGMENTS))),
   );
   const due = Object.fromEntries(
     segments.filter(({komAt}) => null === komAt).map(({id, tries, rank}) => [id, firstDue(tries, rank)]),
@@ -379,5 +455,16 @@ const backfillSegments = async (
   };
 };
 
-export {backfillSegments, CALL_MS, foldEfforts, READ_ACTIVITIES, DUE as SEGMENTS_DUE, secondsOf, SEGMENTS};
+export {
+  backfillSegments,
+  CALL_MS,
+  foldEfforts,
+  packSegment,
+  READ_ACTIVITIES,
+  DUE as SEGMENTS_DUE,
+  secondsOf,
+  SEGMENTS,
+  unpackSegment,
+  unpackSegments,
+};
 export type {SegmentsReport, StoredSegment};

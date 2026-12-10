@@ -16,8 +16,8 @@ import {
 } from 'recharts';
 import {ChartTooltip} from '../../components/charts/ChartTooltip';
 import {RideHeatmap} from '../../components/leaflet';
-import {useActivityMeta, useEvents, useExpenses, useFtp, useLabels, useSettings} from '../../hooks';
-import {DetailedActivity} from '../../models/strava';
+import {useActivityMeta, useAllActivities, useEvents, useExpenses, useFtp, useLabels, useSettings} from '../../hooks';
+import {Activity, DetailedActivity} from '../../models/strava';
 import {buildRideClock} from '../../models/calendar';
 import {deviceDay, localDay} from '../../models/local-day';
 import {computeStreaks} from '../../models/streaks';
@@ -58,12 +58,10 @@ const MONTH_NAMES = [
   'December',
 ];
 
-const decodeRoutes = (
-  activityMeta: Record<string, DetailedActivity>,
-  key: 'summary_polyline' | 'polyline',
-): number[][][] =>
-  Object.values(activityMeta)
-    .map(({map}) => map?.[key])
+// The light routes, from the summaries: the stored details hold the full track only.
+const decodeRoutes = (summaries: Activity[]): number[][][] =>
+  summaries
+    .map(({map}) => map?.summary_polyline)
     .filter((polyline): polyline is string => Boolean(polyline))
     .map(polyline => decodePolyline(polyline));
 
@@ -494,6 +492,7 @@ const Records = ({records}: {records: DashboardData['records']}) => (
 /** All-time numbers, records, Eddington and the explorer map, from the stored activities only. */
 const RecordsPage = () => {
   const {activityMeta, isPending, isError} = useActivityMeta();
+  const {data: summaries} = useAllActivities();
   const {events} = useEvents();
   const {tests: ftpTests} = useFtp();
   const {expenses} = useExpenses();
@@ -515,7 +514,7 @@ const RecordsPage = () => {
   // Decoding every route is the heavy part of this page, so it happens once. The map is
   // drawn from the light summary routes; the tiles are counted from the full ones, since
   // a downsampled route skips tiles on fast roads and leaves holes in the yard.
-  const tracks = useMemo(() => decodeRoutes(activityMeta, 'summary_polyline'), [activityMeta]);
+  const tracks = useMemo(() => decodeRoutes(summaries ?? []), [summaries]);
   const routes = useMemo(() => decodeDatedRoutes(activityMeta), [activityMeta]);
   const explorer = useMemo(() => computeExplorerTiles(routes.map(({track}) => track)), [routes]);
 
