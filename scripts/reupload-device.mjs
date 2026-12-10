@@ -31,6 +31,7 @@ import {homedir} from 'os';
 import {join} from 'path';
 import {pathToFileURL} from 'url';
 import {loadEnv, ownerAccessToken, REDIS_KEYS, STRAVA_KEYS} from './env.mjs';
+import {DROPPED_FROM_DETAILS, DROPPED_FROM_SUMMARY, withFullTrackOnly, without} from './stored.mjs';
 import {parseStravaJson} from './strava-json.mjs';
 
 const env = loadEnv([...STRAVA_KEYS, ...REDIS_KEYS]);
@@ -344,24 +345,12 @@ const finish = async (token, activity, id) =>
 // As api/_lib/activities.ts stores an activity. Strava's webhook fetches a new activity
 // before its gear is set, and sends no event for a gear change, so Statva would keep the
 // default bike: the finished activity is stored here instead.
-const DROPPED_FROM_DETAILS = ['splits_metric', 'splits_standard', 'laps', 'similar_activities', 'stats_visibility'];
-const DROPPED_FROM_SUMMARY = [
-  ...DROPPED_FROM_DETAILS,
-  'segment_efforts',
-  'best_efforts',
-  'description',
-  'private_note',
-  'photos',
-];
-const without = (activity, fields) =>
-  Object.fromEntries(Object.entries(activity).filter(([field]) => !fields.includes(field)));
-
 const storeInStatva = async detail => {
   const owner = env.STRAVA_ATHLETE_IDS.split(',')[0].trim();
   const summary = without(detail, DROPPED_FROM_SUMMARY);
   if (detail.map) summary.map = {id: detail.map.id, summary_polyline: detail.map.summary_polyline};
   const stored = {
-    ...without(detail, DROPPED_FROM_DETAILS),
+    ...withFullTrackOnly(without(detail, DROPPED_FROM_DETAILS)),
     segment_efforts: (detail.segment_efforts ?? []).map(({kom_rank}) => ({kom_rank: kom_rank ?? null})),
   };
 

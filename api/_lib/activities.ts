@@ -27,8 +27,38 @@ type StravaActivity = {
   [field: string]: unknown;
 };
 
+// What Strava sends with every activity, summary or detailed, that nothing in Statva reads. Kept
+// out of the store: on 1,300 activities they weighed over 1 MB. Strava still has them.
+const UNREAD_FIELDS = [
+  'resource_state',
+  'utc_offset',
+  'location_city',
+  'location_state',
+  'location_country',
+  'heartrate_opt_out',
+  'display_hide_heartrate_option',
+  'elev_high',
+  'elev_low',
+  'upload_id',
+  'upload_id_str',
+  'from_accepted_tag',
+  'has_kudoed',
+  'perceived_exertion',
+  'prefer_perceived_exertion',
+  'embed_token',
+  'available_zones',
+  'sport_image_visibility',
+];
+
 // Heavy fields of a detailed activity that nothing in Statva reads.
-const DROPPED_FROM_DETAILS = ['splits_metric', 'splits_standard', 'laps', 'similar_activities', 'stats_visibility'];
+const DROPPED_FROM_DETAILS = [
+  'splits_metric',
+  'splits_standard',
+  'laps',
+  'similar_activities',
+  'stats_visibility',
+  ...UNREAD_FIELDS,
+];
 
 // What a summary keeps out: the long lists and the full-resolution track.
 const DROPPED_FROM_SUMMARY = [
@@ -43,9 +73,17 @@ const DROPPED_FROM_SUMMARY = [
 const without = (activity: StravaActivity, fields: string[]): StravaActivity =>
   Object.fromEntries(Object.entries(activity).filter(([field]) => !fields.includes(field))) as StravaActivity;
 
-/** A detailed activity as stored: segment efforts cut down to the KOM rank, the rest as Strava sends it. */
+/** A summary from Strava's list as stored: without what nothing reads. */
+const cleanSummary = (activity: StravaActivity): StravaActivity => without(activity, UNREAD_FIELDS);
+
+/**
+ * A detailed activity as stored: segment efforts cut down to the KOM rank, and the full track
+ * without the light one beside it (the summary holds that one). A map with no full track is
+ * kept as it is.
+ */
 const cleanDetail = (activity: StravaActivity): StravaActivity => ({
   ...without(activity, DROPPED_FROM_DETAILS),
+  ...(activity.map?.polyline ? {map: {id: activity.map.id, polyline: activity.map.polyline}} : {}),
   segment_efforts: (activity.segment_efforts ?? []).map(({kom_rank}) => ({kom_rank: kom_rank ?? null})),
 });
 
@@ -65,5 +103,5 @@ const UPLOAD_EXTERNAL_ID_PREFIX = 'statva-';
 const isStatvaUpload = (activity: StravaActivity): boolean =>
   String(activity.external_id ?? '').startsWith(UPLOAD_EXTERNAL_ID_PREFIX);
 
-export {cleanDetail, isStatvaUpload, summaryOf, UPLOAD_EXTERNAL_ID_PREFIX};
+export {cleanDetail, cleanSummary, isStatvaUpload, summaryOf, UPLOAD_EXTERNAL_ID_PREFIX};
 export type {StravaActivity, StravaSegmentEffort};

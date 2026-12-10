@@ -38,6 +38,17 @@ node scripts/prune-deleted-activities.mjs            # list them
 node scripts/prune-deleted-activities.mjs --remove   # and remove them
 ```
 
+## compact-store.mjs
+
+Rewrites activities, details and segments stored before the store got leaner (Strava fields
+nothing reads, the light track kept twice, segments by field name), so old entries take the
+room new ones do. The server reads both shapes, and a second run changes nothing more.
+
+```bash
+node scripts/compact-store.mjs           # say what would change
+node scripts/compact-store.mjs --apply   # rewrite
+```
+
 ## reupload-device.mjs
 
 Uploads activities again under another recording device, since Strava cannot change the

@@ -1,6 +1,7 @@
 import {json} from './_lib/http.js';
 import {athleteKey} from './_lib/keys.js';
 import {redis} from './_lib/redis.js';
+import {SEGMENTS, unpackSegment, unpackSegments} from './_lib/segments.js';
 import {readSession} from './_lib/session.js';
 import {newestFirst, withStringIds} from './_lib/strava-ids.js';
 import {RIDER_NAMES, SERVER_NAMES} from './_lib/sync.js';
@@ -46,11 +47,14 @@ export const POST = async (request: Request): Promise<Response> => {
   }
 
   const key = athleteKey(athleteId, body.name);
+  // Segments are stored as lists of values: the browser gets them by field name, as before.
+  const named = <T>(entries: T): T | Record<string, unknown> =>
+    SEGMENTS === body.name ? unpackSegments(entries as Record<string, unknown> | null) : entries;
   const answer = (value: unknown): Response => json(ACTIVITY_NAMES.includes(body.name) ? withStringIds(value) : value);
 
   switch (body.command) {
     case 'hgetall':
-      return answer(await redis().hgetall(key));
+      return answer(named(await redis().hgetall(key)));
     case 'hpage': {
       // Newest first, like hlatest, with the page count so the first answer tells how many
       // more to ask for, all at once.
@@ -61,23 +65,26 @@ export const POST = async (request: Request): Promise<Response> => {
 
       return json({
         pages: Math.ceil(fields.length / size),
-        entries: 0 === slice.length ? {} : withStringIds((await redis().hmget(key, ...slice)) ?? {}),
+        entries: 0 === slice.length ? {} : withStringIds(named((await redis().hmget(key, ...slice)) ?? {})),
       });
     }
-    case 'hget':
-      return answer(await redis().hget(key, String(body.field)));
+    case 'hget': {
+      const value = await redis().hget(key, String(body.field));
+
+      return answer(SEGMENTS === body.name ? unpackSegment(String(body.field), value) : value);
+    }
     case 'hlatest': {
       // Strava ids grow over time, so the highest ones are the newest activities: a screen
       // can show those at once, before the whole hash has arrived.
       const count = Math.min(Math.max(1, Math.floor(Number(body.count)) || 20), MAX_FIELDS);
       const fields = (await redis().hkeys(key)).map(String).sort(newestFirst).slice(0, count);
 
-      return answer(0 === fields.length ? {} : ((await redis().hmget(key, ...fields)) ?? {}));
+      return answer(0 === fields.length ? {} : named((await redis().hmget(key, ...fields)) ?? {}));
     }
     case 'hmget': {
       const fields = (Array.isArray(body.fields) ? body.fields : []).slice(0, MAX_FIELDS).map(String);
 
-      return answer(0 === fields.length ? {} : ((await redis().hmget(key, ...fields)) ?? {}));
+      return answer(0 === fields.length ? {} : named((await redis().hmget(key, ...fields)) ?? {}));
     }
     case 'hset':
       return json(await redis().hset(key, {[String(body.field)]: body.value}));

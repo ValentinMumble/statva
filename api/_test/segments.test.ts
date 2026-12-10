@@ -1,5 +1,12 @@
 import {install} from './fakes.js';
-import {backfillSegments, foldEfforts, secondsOf, StoredSegment} from '../_lib/segments.js';
+import {
+  backfillSegments,
+  foldEfforts,
+  packSegment,
+  secondsOf,
+  unpackSegment,
+  unpackSegments,
+} from '../_lib/segments.js';
 import {backfillActivities, refreshActivity} from '../_lib/sync.js';
 
 const DAY_MS = 86400000;
@@ -32,8 +39,7 @@ const ride = (id: number, efforts: unknown[], extra: Record<string, unknown> = {
   ...extra,
 });
 
-const segments = (fake: ReturnType<typeof install>) =>
-  fake.read('athlete:42:segments') as Record<string, StoredSegment>;
+const segments = (fake: ReturnType<typeof install>) => unpackSegments(fake.read('athlete:42:segments'));
 
 describe('the times Strava writes on a segment', () => {
   it('reads seconds alone, minutes and hours', () => {
@@ -49,7 +55,78 @@ describe('the times Strava writes on a segment', () => {
   });
 });
 
+describe('a segment as stored', () => {
+  const segment = {
+    id: '7',
+    name: 'Segment 7',
+    sport: 'Ride',
+    distance: 1200.5,
+    grade: 4.5,
+    climb: 0,
+    start: [48.2000004, -4.1234567],
+    end: [48.21, -4.12],
+    city: 'Rosnoën',
+    best: 250,
+    bestDate: '2026-11-08',
+    bestActivity: '1002',
+    tries: 3,
+    rank: 4,
+    kom: 240,
+    komAt: 1796000000000,
+    athletes: 900,
+    efforts: 4000,
+  };
+
+  it('is a list of values with no field names, and reads back the same, places to a metre', () => {
+    const packed = packSegment(segment);
+
+    expect(JSON.stringify(packed)).toBe(
+      '["Segment 7","Ride",1200.5,4.5,0,48.2,-4.12346,48.21,-4.12,"Rosnoën",250,"2026-11-08","1002",3,4,240,1796000000000,900,4000]',
+    );
+    expect(unpackSegment('7', packed)).toEqual({...segment, start: [48.2, -4.12346]});
+  });
+
+  it('keeps what is not known yet as nothing', () => {
+    const fresh = {
+      ...segment,
+      start: [],
+      end: [],
+      city: null,
+      rank: null,
+      kom: null,
+      komAt: null,
+      athletes: null,
+      efforts: null,
+    };
+
+    expect(unpackSegment('7', JSON.parse(JSON.stringify(packSegment(fresh))))).toEqual(fresh);
+  });
+
+  it('still reads one stored by field name', () => {
+    expect(unpackSegment('7', segment)).toEqual(segment);
+    expect(unpackSegment('7', null)).toBeNull();
+  });
+});
+
 describe('the segments of the KOM hunt', () => {
+  it('stores each segment as a list, and turns one stored by field name into a list when it changes', async () => {
+    const fake = install();
+    fake.login('42');
+    fake.strava.activities = [ride(1002, [effort(7, 250)]), ride(1001, [effort(7, 300)])];
+
+    await refreshActivity('42', '1001');
+    expect(Array.isArray(fake.read('athlete:42:segments')['7'])).toBe(true);
+
+    // As stored before: by field name.
+    fake.run(['hset', 'athlete:42:segments', '7', JSON.stringify(segments(fake)['7'])]);
+    expect(Array.isArray(fake.read('athlete:42:segments')['7'])).toBe(false);
+
+    await refreshActivity('42', '1002');
+
+    expect(Array.isArray(fake.read('athlete:42:segments')['7'])).toBe(true);
+    expect(segments(fake)['7']).toMatchObject({id: '7', best: 250, bestActivity: '1002', tries: 2});
+  });
+
   it('keeps the best time, the tries and a top 10 place from the activities read', async () => {
     const fake = install();
     fake.login('42');

@@ -320,6 +320,10 @@ const makeActivities = (count: number): FakeActivity[] =>
       start_date: start.toISOString(),
       distance: 30000,
       description: 'notes',
+      // Sent by Strava with every activity, read by nothing here.
+      resource_state: 3,
+      utc_offset: 3600,
+      upload_id: 9000 + id,
       segment_efforts: [{kom_rank: 1, name: 'heavy'}],
       laps: [{distance: 1}],
       map: {id: `a${id}`, summary_polyline: 'abc', polyline: 'abcdef'},

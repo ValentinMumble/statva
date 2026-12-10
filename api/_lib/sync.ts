@@ -1,4 +1,4 @@
-import {cleanDetail, isStatvaUpload, StravaActivity, summaryOf} from './activities.js';
+import {cleanDetail, cleanSummary, isStatvaUpload, StravaActivity, summaryOf} from './activities.js';
 import {canBackfill, RateLimitedError, readUsage} from './budget.js';
 import {athleteKey} from './keys.js';
 import {analysePower, PowerAnalysis, PowerStreams} from './power.js';
@@ -78,7 +78,7 @@ const storeSummaries = async (athleteId: string, activities: StravaActivity[]): 
 
   await redis().hset(
     athleteKey(athleteId, 'activities'),
-    Object.fromEntries(activities.map(activity => [activity.id, activity])),
+    Object.fromEntries(activities.map(activity => [activity.id, cleanSummary(activity)])),
   );
 };
 
