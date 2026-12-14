@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
-import {BackfillReport} from '../api';
+import {BackfillReport, NotLoggedInError} from '../api';
 import {Segment, SegmentPlace} from '../models';
 import {backfillOnce} from './backfill';
 import {getFetcher} from './useFetcher';
@@ -13,6 +13,8 @@ const QUARTER_HOUR_MS = 15 * 60000;
 const NEXT_CALL_MS = 2000;
 // Strava's 15-minute window opens again on the quarter hour: a little after it.
 const AFTER_QUARTER_MS = 5000;
+// After a call that failed (no network, the computer asleep, a server hiccup).
+const RETRY_MS = 60000;
 
 /** How the fill stands: what is still to read, and whether it waits for Strava's limit. */
 type SegmentsFill = {activities: number; fastestTimes: number; waiting: boolean};
@@ -22,7 +24,8 @@ const untilNextQuarter = (now = Date.now()): number => QUARTER_HOUR_MS - (now % 
 /**
  * The segments of the KOM hunt. While the page is open, the server keeps reading what is
  * missing (older activities, then each segment's fastest time), a little per call, and waits
- * for the next quarter hour when Strava's limit has no room left.
+ * for the next quarter hour when Strava's limit has no room left. A call that fails is tried
+ * again a minute later.
  */
 const useSegments = () => {
   const queryClient = useQueryClient();
@@ -45,9 +48,11 @@ const useSegments = () => {
         let report: BackfillReport;
         try {
           report = await backfillOnce();
-        } catch {
-          // No network, or logged out: the next visit carries on.
-          return;
+        } catch (error) {
+          // Logged out: the next visit carries on. Anything else passes, so the fill tries again.
+          if (error instanceof NotLoggedInError) return;
+          await pause(RETRY_MS);
+          continue;
         }
         if (stopped) return;
 
