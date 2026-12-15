@@ -1,6 +1,7 @@
 import type {ClubRide} from '../models/club';
 import type {CopyChoice, CopyResult, MergeChoice, MergeResult, PendingMerge} from '../models/merge';
 import type {ActivityStreams} from '../models/stops';
+import type {Segment} from '../models/segments';
 import {Athlete, Comment, DetailedActivity} from '../models/strava';
 import {decodePolyline} from '../models/util';
 import {call, readJson} from './http';
@@ -33,8 +34,16 @@ const fetchAthlete = (): Promise<Athlete> => strava<Athlete>('athlete');
 // detailIds: the activities whose details the call stored, for the app to fetch those alone.
 type SyncReport = {added: number; historyDone: boolean; detailIds: string[]; limited: boolean};
 // segments: how the KOM hunt's fill stands (activities and fastest times still to read), null
-// when the call stopped before it.
-type SegmentsProgress = {activitiesLeft: number; komsLeft: number; changed: boolean; limited: boolean};
+// when the call stopped before it. updated and gone: what it changed in the list of segments, for the
+// app to put in rather than load the list again.
+type SegmentsProgress = {
+  activitiesLeft: number;
+  komsLeft: number;
+  changed: boolean;
+  limited: boolean;
+  updated: Segment[];
+  gone: string[];
+};
 type BackfillReport = {
   detailIds: string[];
   detailsMissing: number;

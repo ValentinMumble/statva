@@ -3,6 +3,7 @@ import {
   huntList,
   HuntFilters,
   isHeld,
+  mergeSegments,
   ordinal,
   placeOf,
   segmentLength,
@@ -38,6 +39,17 @@ const segment = (id: string, best: number, kom: number | null, extra: Partial<Se
 });
 
 const ALL: HuntFilters = {sport: null, terrain: null, length: null, popular: false, held: false};
+
+describe('the segments a fill call changed', () => {
+  it('go in place, new ones at the end, and those Strava dropped leave', () => {
+    const list = [segment('1', 110, null), segment('2', 50, 40), segment('3', 70, 60)];
+    const merged = mergeSegments(list, [segment('1', 110, 100), segment('4', 90, null)], ['3']);
+
+    expect(merged.map(({id}) => id)).toEqual(['1', '2', '4']);
+    expect(merged[0].kom).toBe(100);
+    expect(merged[1]).toBe(list[1]);
+  });
+});
 
 describe('the gap to the fastest time', () => {
   it('is in seconds and as a share of the record', () => {

@@ -47,7 +47,7 @@ const useSegments = () => {
       while (!stopped) {
         let report: BackfillReport;
         try {
-          report = await backfillOnce();
+          report = await backfillOnce(queryClient);
         } catch (error) {
           // Logged out: the next visit carries on. Anything else passes, so the fill tries again.
           if (error instanceof NotLoggedInError) return;
@@ -63,7 +63,6 @@ const useSegments = () => {
           continue;
         }
 
-        if (progress.changed) await queryClient.invalidateQueries({queryKey: ['segments']});
         const done = 0 === progress.activitiesLeft && 0 === progress.komsLeft;
         const moving = progress.changed && !progress.limited;
         setFill(done ? null : {activities: progress.activitiesLeft, fastestTimes: progress.komsLeft, waiting: !moving});

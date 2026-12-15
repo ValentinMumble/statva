@@ -39,6 +39,15 @@ type Segment = {
   place?: SegmentPlace | null;
 };
 
+/** The segments with those a fill call changed put in place, the new ones added and those Strava dropped left out. */
+const mergeSegments = (segments: Segment[], updated: Segment[], gone: string[]): Segment[] => {
+  const merged = new Map(segments.map(segment => [segment.id, segment]));
+  for (const segment of updated) merged.set(segment.id, segment);
+  for (const id of gone) merged.delete(id);
+
+  return [...merged.values()];
+};
+
 type SegmentTerrain = 'climb' | 'flat' | 'descent';
 type SegmentLength = 'short' | 'medium' | 'long';
 
@@ -221,6 +230,7 @@ export {
   gapOf,
   huntList,
   isHeld,
+  mergeSegments,
   NEAR_KM,
   ordinal,
   placeOf,

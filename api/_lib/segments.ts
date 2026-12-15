@@ -149,7 +149,18 @@ const unpackSegments = (stored: Record<string, unknown> | null): Record<string, 
 const packSegments = (segments: Record<string, StoredSegment>): Record<string, unknown[]> =>
   Object.fromEntries(Object.entries(segments).map(([id, segment]) => [id, packSegment(segment)]));
 
-type SegmentsReport = {activitiesLeft: number; komsLeft: number; changed: boolean; limited: boolean};
+/**
+ * How the fill stands after a call. `updated` and `gone` are what it changed in the list, so a page
+ * that holds the list puts just those in: the whole list is thousands of segments, 2.5 MB to read.
+ */
+type SegmentsReport = {
+  activitiesLeft: number;
+  komsLeft: number;
+  changed: boolean;
+  limited: boolean;
+  updated: StoredSegment[];
+  gone: string[];
+};
 
 /** A time as Strava writes it on a segment: "43s", "7:05" or "1:02:03", in seconds. */
 const secondsOf = (text: unknown): number | null => {
@@ -193,9 +204,10 @@ const visitsOf = (detail: StravaActivity): Map<string, SegmentVisit> => {
 
 /**
  * Notes what an activity's segment efforts say: new segments, a better time, a top 10 place, one
- * more try. Reading the same activity again changes nothing but a better time.
+ * more try. Reading the same activity again changes nothing but a better time. Gives the segments
+ * it changed.
  */
-const foldEfforts = async (athleteId: string, detail: StravaActivity): Promise<number> => {
+const foldEfforts = async (athleteId: string, detail: StravaActivity): Promise<StoredSegment[]> => {
   // Noted as read last, once its segments are stored: a call cut short reads it again.
   const readKey = athleteKey(athleteId, READ_ACTIVITIES);
   const firstRead = null === (await redis().hget(readKey, detail.id));
@@ -204,7 +216,7 @@ const foldEfforts = async (athleteId: string, detail: StravaActivity): Promise<n
   if (0 === visits.size) {
     await redis().hset(readKey, {[detail.id]: 1});
 
-    return 0;
+    return [];
   }
 
   const segmentsKey = athleteKey(athleteId, SEGMENTS);
@@ -255,7 +267,7 @@ const foldEfforts = async (athleteId: string, detail: StravaActivity): Promise<n
   if (0 < Object.keys(due).length) await redis().hset(athleteKey(athleteId, DUE), due);
   await redis().hset(readKey, {[detail.id]: 1});
 
-  return Object.keys(changed).length;
+  return Object.values(changed);
 };
 
 /** Activities with details whose efforts were never read, newest first. */
@@ -279,11 +291,11 @@ const canHaveEfforts = (summary: StravaActivity | null | undefined): boolean =>
 const readOlderActivities = async (
   athleteId: string,
   deadline: number,
-): Promise<{left: number; changed: boolean; limited: boolean}> => {
+): Promise<{left: number; updated: StoredSegment[]; limited: boolean}> => {
   const pending = await unreadActivities(athleteId);
   let read = 0;
   let done = 0;
-  let changed = false;
+  const updated: StoredSegment[] = [];
 
   for (let start = 0; start < pending.length && read < ACTIVITIES_PER_CALL; start += SKIP_BATCH) {
     const ids = pending.slice(start, start + SKIP_BATCH);
@@ -298,22 +310,22 @@ const readOlderActivities = async (
 
     for (const id of ids.filter(id => canHaveEfforts(summaries[id]))) {
       if (read >= ACTIVITIES_PER_CALL || deadline <= Date.now() || !canBackfill(await readUsage()))
-        return {left: pending.length - done, changed, limited: false};
+        return {left: pending.length - done, updated, limited: false};
 
       const response = await stravaGet(athleteId, `activities/${id}`);
-      if (429 === response.status) return {left: pending.length - done, changed, limited: true};
+      if (429 === response.status) return {left: pending.length - done, updated, limited: true};
       // An activity Strava no longer has is not asked for again; one it cannot send now waits
       // for a later call.
       if (404 === response.status) await redis().hset(athleteKey(athleteId, READ_ACTIVITIES), {[id]: 1});
       else if (response.ok)
-        changed = 0 < (await foldEfforts(athleteId, await readStravaJson<StravaActivity>(response))) || changed;
+        updated.push(...(await foldEfforts(athleteId, await readStravaJson<StravaActivity>(response))));
 
       read++;
       if (response.ok || 404 === response.status) done++;
     }
   }
 
-  return {left: pending.length - done, changed, limited: false};
+  return {left: pending.length - done, updated, limited: false};
 };
 
 type StravaSegment = {
@@ -366,22 +378,28 @@ const dueSegments = async (athleteId: string, now: number): Promise<string[]> =>
     .sort(([, first], [, second]) => Number(first) - Number(second))
     .map(([id]) => id);
 
+type RecordsReport = Omit<SegmentsReport, 'activitiesLeft' | 'komsLeft'> & {left: number};
+
 /** Reads the fastest time of the segments due for it, a few per call. */
-const readRecords = async (
-  athleteId: string,
-  due: string[],
-  now: number,
-  deadline: number,
-): Promise<{left: number; changed: boolean; limited: boolean}> => {
+const readRecords = async (athleteId: string, due: string[], now: number, deadline: number): Promise<RecordsReport> => {
   const dueKey = athleteKey(athleteId, DUE);
   const segmentsKey = athleteKey(athleteId, SEGMENTS);
   const ids = due.slice(0, KOMS_PER_CALL);
-  if (0 === ids.length) return {left: 0, changed: false, limited: false};
+  if (0 === ids.length) return {left: 0, changed: false, limited: false, updated: [], gone: []};
 
   const profile = await redis().get<{sex?: string}>(athleteKey(athleteId, 'profile'));
   const record = 'F' === profile?.sex ? 'qom' : 'kom';
   const stored = unpackSegments(await redis().hmget<Record<string, unknown>>(segmentsKey, ...ids));
+  const updated: StoredSegment[] = [];
+  const gone: string[] = [];
   let done = 0;
+  const report = (limited: boolean): RecordsReport => ({
+    left: due.length - done,
+    changed: 0 < done,
+    limited,
+    updated,
+    gone,
+  });
 
   for (const id of ids) {
     const segment = stored[id] ?? null;
@@ -390,20 +408,21 @@ const readRecords = async (
       done++;
       continue;
     }
-    if (deadline <= Date.now() || !canBackfill(await readUsage()))
-      return {left: due.length - done, changed: 0 < done, limited: false};
+    if (deadline <= Date.now() || !canBackfill(await readUsage())) return report(false);
 
     const response = await stravaGet(athleteId, `segments/${id}`);
-    if (429 === response.status) return {left: due.length - done, changed: 0 < done, limited: true};
+    if (429 === response.status) return report(true);
 
     if (404 === response.status) {
       // A segment its maker deleted.
       await redis().hdel(segmentsKey, id);
       await redis().hdel(dueKey, id);
+      gone.push(id);
     } else if (response.ok) {
-      const updated = withRecord(segment, await readStravaJson<StravaSegment>(response), record, now);
-      await redis().hset(segmentsKey, {[id]: packSegment(updated)});
-      await redis().hset(dueKey, {[id]: nextDue(updated, now)});
+      const fresh = withRecord(segment, await readStravaJson<StravaSegment>(response), record, now);
+      await redis().hset(segmentsKey, {[id]: packSegment(fresh)});
+      await redis().hset(dueKey, {[id]: nextDue(fresh, now)});
+      updated.push(fresh);
     } else {
       // Strava could not say now: asked again tomorrow.
       await redis().hset(dueKey, {[id]: now + DAY_MS});
@@ -411,7 +430,7 @@ const readRecords = async (
     done++;
   }
 
-  return {left: due.length - done, changed: 0 < done, limited: false};
+  return report(false);
 };
 
 /** Puts the segments never read in their reading order, once: those noted before there was one. */
@@ -443,15 +462,20 @@ const backfillSegments = async (
   await orderOnce(athleteId);
   const activities = await readOlderActivities(athleteId, deadline);
   const due = await dueSegments(athleteId, now);
-  const records = activities.limited
-    ? {left: due.length, changed: false, limited: true}
+  const records: RecordsReport = activities.limited
+    ? {left: due.length, changed: false, limited: true, updated: [], gone: []}
     : await readRecords(athleteId, due, now, deadline);
 
   return {
     activitiesLeft: activities.left,
     komsLeft: records.left,
-    changed: activities.changed || records.changed,
+    changed: 0 < activities.updated.length || records.changed,
     limited: activities.limited || records.limited,
+    // A segment changed twice in the call: the last one says it all.
+    updated: Object.values(
+      Object.fromEntries([...activities.updated, ...records.updated].map(segment => [segment.id, segment])),
+    ).filter(({id}) => !records.gone.includes(id)),
+    gone: records.gone,
   };
 };
 
