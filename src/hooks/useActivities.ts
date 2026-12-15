@@ -130,7 +130,7 @@ const useAllActivities = () => {
       backfilling = true;
       void (async () => {
         try {
-          await addDetails((await backfillOnce()).detailIds);
+          await addDetails((await backfillOnce(queryClient)).detailIds);
         } catch {
           // The next sync tries again.
         } finally {

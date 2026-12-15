@@ -81,7 +81,7 @@ const demoBackend = {
       detailIds: [],
       detailsMissing: 0,
       powerFetched: 0,
-      segments: {activitiesLeft: 0, komsLeft: 0, changed: false, limited: false},
+      segments: {activitiesLeft: 0, komsLeft: 0, changed: false, limited: false, updated: [], gone: []},
       limited: false,
     }),
   getSegments: () => answer(demoSegments(demo().activities)),

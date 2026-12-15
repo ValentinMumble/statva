@@ -189,7 +189,9 @@ describe('the segments of the KOM hunt', () => {
 
     const report = await backfillSegments('42', now);
 
-    expect(report).toEqual({activitiesLeft: 0, komsLeft: 0, changed: true, limited: false});
+    expect(report).toMatchObject({activitiesLeft: 0, komsLeft: 0, changed: true, limited: false, gone: []});
+    // What it changed comes back as stored, for the page to put in its list.
+    expect(Object.fromEntries(report.updated.map(segment => [segment.id, segment]))).toEqual(segments(fake));
     expect(fake.strava.calls).toEqual(['/api/v3/segments/8', '/api/v3/segments/7']);
     expect(segments(fake)['7']).toMatchObject({
       kom: 250,
@@ -300,8 +302,9 @@ describe('the segments of the KOM hunt', () => {
     fake.strava.activities = [ride(1001, [effort(7, 300)])];
     await refreshActivity('42', '1001');
 
-    await backfillSegments('42');
+    const report = await backfillSegments('42');
 
+    expect(report).toMatchObject({updated: [], gone: ['7']});
     expect(segments(fake)['7']).toBeUndefined();
     expect(fake.read('athlete:42:segment-due')['7']).toBeUndefined();
   });
@@ -337,6 +340,8 @@ describe('the segments of the KOM hunt', () => {
 
     const next = await backfillSegments('42');
     expect(next).toMatchObject({activitiesLeft: 0, komsLeft: 0, changed: true});
+    // Found in the activity, then its fastest time read: told once, with both.
+    expect(next.updated).toEqual([segments(fake)['7']]);
     expect(fake.read('athlete:42:segment-activities')['1001']).toBe(1);
   });
 
@@ -349,7 +354,7 @@ describe('the segments of the KOM hunt', () => {
 
     const report = await backfillActivities('42');
 
-    expect(report.segments).toEqual({activitiesLeft: 0, komsLeft: 0, changed: true, limited: false});
+    expect(report.segments).toMatchObject({activitiesLeft: 0, komsLeft: 0, changed: true, limited: false});
     expect(segments(fake)['7'].kom).toBe(250);
   });
 });
