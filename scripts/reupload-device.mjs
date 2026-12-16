@@ -356,6 +356,9 @@ const storeInStatva = async detail => {
 
   await redis.hset(`athlete:${owner}:activities`, {[detail.id]: summary});
   await redis.hset(`athlete:${owner}:details`, {[detail.id]: stored});
+  // As api/_lib/changes.ts notes it, so browsers that keep their data read this one again.
+  for (const name of ['activities', 'details'])
+    await redis.hset(`athlete:${owner}:${name}-changed`, {[detail.id]: Date.now()});
 };
 
 /** Step 1: rebuild every matching activity into a folder, with its details and photos. Reads only. */

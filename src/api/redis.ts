@@ -38,9 +38,14 @@ const client = () => ({
   hgetall: <T>(key: Key) => send<T | null>({command: 'hgetall', name: key}),
   // The whole hash, in pages read side by side, for hashes too big for one response.
   // onPage gets what has arrived so far after each page, so a screen can show it at once.
-  readAll: async <T>(key: Key, onPage?: (sofar: Record<string, T>) => void): Promise<Record<string, T>> => {
+  // onWhole gets the time of the read once all of it is here, to ask for changes from later.
+  readAll: async <T>(
+    key: Key,
+    onPage?: (sofar: Record<string, T>) => void,
+    onWhole?: (at: number) => void,
+  ): Promise<Record<string, T>> => {
     const readPage = (page: number) =>
-      send<{pages: number; entries: Record<string, T>}>({command: 'hpage', name: key, page});
+      send<{at: number; pages: number; entries: Record<string, T>}>({command: 'hpage', name: key, page});
     const first = await readPage(0);
     const all: Record<string, T> = {...first.entries};
     const rest = [...Array(Math.max(0, first.pages - 1)).keys()].map(index => index + 1);
@@ -54,6 +59,7 @@ const client = () => ({
         if (0 < --waiting) onPage?.({...all});
       }),
     );
+    onWhole?.(first.at);
 
     return all;
   },
@@ -115,7 +121,14 @@ const upsertFTPTest = async (test: FTPTest) => {
 
 const getActivities = async (
   onPage?: (sofar: Record<string, DetailedActivity>) => void,
-): Promise<Record<string, DetailedActivity>> => await client().readAll<DetailedActivity>(Key.DETAILS, onPage);
+  onWhole?: (at: number) => void,
+): Promise<Record<string, DetailedActivity>> => await client().readAll<DetailedActivity>(Key.DETAILS, onPage, onWhole);
+
+/** What changed since a whole read of the activities or their details, null for those gone. */
+type Changes<T> = {at: number; whole: boolean; entries: Record<string, T | null>};
+
+const getChanges = async (name: 'activities' | 'details', since: number): Promise<Changes<unknown>> =>
+  await send({command: 'hchanges', name, since});
 
 /** The newest activities, in one small call, to show before the whole list arrives. */
 const getLatestSummaries = async (count: number): Promise<Activity[]> =>
@@ -129,8 +142,11 @@ const getLatestDetails = async (count: number): Promise<Record<string, DetailedA
 const getSomeDetails = async (ids: string[]): Promise<Record<string, DetailedActivity | null>> =>
   0 === ids.length ? {} : await client().hmget<DetailedActivity>(Key.DETAILS, ids);
 
-const getActivitySummaries = async (onPage?: (sofar: Activity[]) => void): Promise<Activity[]> =>
-  Object.values(await client().readAll<Activity>(Key.ACTIVITIES, sofar => onPage?.(Object.values(sofar))));
+const getActivitySummaries = async (
+  onPage?: (sofar: Activity[]) => void,
+  onWhole?: (at: number) => void,
+): Promise<Activity[]> =>
+  Object.values(await client().readAll<Activity>(Key.ACTIVITIES, sofar => onPage?.(Object.values(sofar)), onWhole));
 
 /** The segments the rider has ridden, with their best time and the fastest one known. */
 const getSegments = async (): Promise<Segment[]> => Object.values(await client().readAll<Segment>(Key.SEGMENTS));
@@ -170,6 +186,7 @@ export {
   deleteLabel,
   getActivities,
   getActivitySummaries,
+  getChanges,
   getLatestDetails,
   getLatestSummaries,
   getSomeDetails,
@@ -186,3 +203,4 @@ export {
   upsertFTPTest,
   upsertLabel,
 };
+export type {Changes};

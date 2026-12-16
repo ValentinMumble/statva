@@ -70,6 +70,10 @@ const main = async () => {
   if (!isRemove) return console.log('\nNothing changed. Run again with --remove to remove them.');
 
   for (const name of PER_ACTIVITY) await redis.hdel(`athlete:${athleteId}:${name}`, ...gone);
+  // As api/_lib/changes.ts notes it, so browsers that keep them drop them too.
+  const now = Date.now();
+  for (const name of ['activities', 'details'])
+    await redis.hset(`athlete:${athleteId}:${name}-changed`, Object.fromEntries(gone.map(id => [id, now])));
   console.log(`\nRemoved ${gone.length} activities.`);
 };
 

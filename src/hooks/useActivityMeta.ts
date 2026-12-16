@@ -1,5 +1,6 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {DetailedActivity} from '../models/strava';
+import {readAt, readChanges, withChanges} from './changes';
 import {getFetcher} from './useFetcher';
 
 const fetchMeta = getFetcher<Record<string, DetailedActivity>>('activities.meta.get');
@@ -7,6 +8,11 @@ const fetchLatestMeta = getFetcher<Record<string, DetailedActivity>>('activities
 
 // The details of the newest activities come first, for the top of a list.
 const FIRST_COUNT = 20;
+
+type Details = Record<string, DetailedActivity>;
+
+const readWhole = async (onPage?: (sofar: Details) => void): Promise<Details> =>
+  await fetchMeta(onPage, (at: number) => (readAt.details = at));
 
 /**
  * Every activity's details: notes, photos, calories, full tracks. They weigh several MB,
@@ -24,14 +30,18 @@ const useActivityMeta = ({enabled = true}: {enabled?: boolean} = {}) => {
   } = useQuery({
     queryKey: ['activityMeta'],
     queryFn: async () => {
-      if (undefined !== queryClient.getQueryData(['activityMeta'])) return await fetchMeta();
+      // The details of an earlier visit, or loaded already: only what changed since is read.
+      if (undefined !== queryClient.getQueryData(['activityMeta'])) {
+        const changes = await readChanges<DetailedActivity>('details');
+        if (null === changes) return await readWhole();
+
+        return withChanges(queryClient.getQueryData<Details>(['activityMeta']) ?? {}, changes);
+      }
 
       const latest = await fetchLatestMeta(FIRST_COUNT);
       queryClient.setQueryData(['activityMeta'], latest);
 
-      return await fetchMeta((sofar: Record<string, DetailedActivity>) =>
-        queryClient.setQueryData(['activityMeta'], {...sofar, ...latest}),
-      );
+      return await readWhole(sofar => queryClient.setQueryData(['activityMeta'], {...sofar, ...latest}));
     },
     enabled,
   });

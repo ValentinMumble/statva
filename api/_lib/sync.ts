@@ -1,5 +1,6 @@
 import {cleanDetail, cleanSummary, isStatvaUpload, StravaActivity, summaryOf} from './activities.js';
 import {canBackfill, RateLimitedError, readUsage} from './budget.js';
+import {CHANGED_NAMES, markAllChanged, removeEntries, saveChangedEntries, saveEntries} from './changes.js';
 import {athleteKey} from './keys.js';
 import {analysePower, PowerAnalysis, PowerStreams} from './power.js';
 import {redis} from './redis.js';
@@ -39,8 +40,9 @@ const RETIRED_NAMES = ['check_ins'];
 // Server data the browser never reads directly: a merge waiting for its parts to be deleted, with
 // its file, the rider's Strava profile, served by /api/strava when Strava does not answer, and the
 // shared rides they bookmarked, served by /api/activity, and the KOM hunt's bookkeeping (the
-// activities whose efforts were read, when each segment's fastest time is due).
-const PRIVATE_NAMES = ['merge', 'profile', 'ride-bookmarks', READ_ACTIVITIES, SEGMENTS_DUE];
+// activities whose efforts were read, when each segment's fastest time is due), and when each
+// activity last changed.
+const PRIVATE_NAMES = ['merge', 'profile', 'ride-bookmarks', READ_ACTIVITIES, SEGMENTS_DUE, ...CHANGED_NAMES];
 
 type SyncState = {nextPage: number; historyDone: boolean; newestStart: number};
 // What a sync brought in, quickly: new activities and their details (detailIds).
@@ -58,7 +60,8 @@ type BackfillReport = {
 
 /** Removes activities from what Statva stores: gone from Strava, or parts of a merge the rider deletes there next. */
 const forgetActivities = async (athleteId: string, ids: string[]): Promise<void> => {
-  for (const name of ['activities', 'details', 'power']) await redis().hdel(athleteKey(athleteId, name), ...ids);
+  for (const name of ['activities', 'details']) await removeEntries(athleteId, name, ids);
+  await redis().hdel(athleteKey(athleteId, 'power'), ...ids);
 };
 
 const startOf = ({start_date}: StravaActivity): number => Math.floor(new Date(start_date).getTime() / 1000);
@@ -73,14 +76,13 @@ const listPage = async (athleteId: string, params: Record<string, number>): Prom
   return await readStravaJson<StravaActivity[]>(response);
 };
 
-const storeSummaries = async (athleteId: string, activities: StravaActivity[]): Promise<void> => {
-  if (0 === activities.length) return;
-
-  await redis().hset(
-    athleteKey(athleteId, 'activities'),
+/** Every sync lists the last month again: only what changed on Strava since is stored. */
+const storeSummaries = async (athleteId: string, activities: StravaActivity[]): Promise<void> =>
+  await saveChangedEntries(
+    athleteId,
+    'activities',
     Object.fromEntries(activities.map(activity => [activity.id, cleanSummary(activity)])),
   );
-};
 
 /**
  * What the power data of an activity recorded with a power meter says (normalized power,
@@ -119,7 +121,7 @@ const storeDetail = async (athleteId: string, detail: StravaActivity, power: Pow
     heart_rate_drift: power?.heartRateDrift ?? null,
   };
 
-  await redis().hset(athleteKey(athleteId, 'details'), {[detail.id]: cleanDetail(withPower)});
+  await saveEntries(athleteId, 'details', {[detail.id]: cleanDetail(withPower)});
   await redis().hset(athleteKey(athleteId, 'power'), {[detail.id]: power?.normalizedPower ?? 0});
 };
 
@@ -140,7 +142,7 @@ const refreshActivity = async (athleteId: string, activityId: string): Promise<S
   if (!response.ok) throw new Error(`Strava sent activity ${activityId} with ${response.status}`);
 
   const detail = await readStravaJson<StravaActivity>(response);
-  await redis().hset(athleteKey(athleteId, 'activities'), {[activityId]: summaryOf(detail)});
+  await saveEntries(athleteId, 'activities', {[activityId]: summaryOf(detail)});
   await storeDetail(athleteId, detail, await powerOf(athleteId, detail));
   await foldEfforts(athleteId, detail);
 
@@ -250,7 +252,7 @@ const changeActivity = async (
     for (const name of ['activities', 'details']) {
       const stored = await redis().hget<StravaActivity>(athleteKey(athleteId, name), activityId);
       if (null !== stored)
-        await redis().hset(athleteKey(athleteId, name), {[activityId]: {...withStringIds(stored), ...storedUpdate}});
+        await saveEntries(athleteId, name, {[activityId]: {...withStringIds(stored), ...storedUpdate}});
     }
   }
 
@@ -284,6 +286,7 @@ const applyRideRules = async (athleteId: string, detail: StravaActivity | null):
 const syncActivities = async (athleteId: string): Promise<SyncReport> => {
   const stored = await redis().hgetall<Partial<SyncState>>(athleteKey(athleteId, 'sync'));
   const state: SyncState = {nextPage: 1, historyDone: false, newestStart: 0, ...stored};
+  if (null === stored) await markAllChanged(athleteId);
   // The client parses replies as JSON, so numeric field names come back as numbers.
   const known = new Set((await redis().hkeys(athleteKey(athleteId, 'activities'))).map(String));
   const listed: StravaActivity[] = [];
