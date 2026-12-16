@@ -9,7 +9,8 @@ const redis = (): Redis => {
   const token = env('KV_REST_API_TOKEN');
   countTraffic('statva', url, token);
 
-  return (client ??= new Redis({url, token}));
+  // Plain answers: base64, this client's default, is up to a third bigger, and the month's bandwidth is capped.
+  return (client ??= new Redis({url, token, responseEncoding: false}));
 };
 
 export {redis};
