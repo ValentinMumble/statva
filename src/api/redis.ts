@@ -68,10 +68,10 @@ const client = () => ({
   hdel: (key: Key, field: string) => send({command: 'hdel', name: key, field}),
 });
 
-const getEvents = async (): Promise<Event[] | null> => {
+const getEvents = async (): Promise<Event[]> => {
   const rawEvents = await client().hgetall<Record<string, Event>>(Key.EVENTS);
 
-  if (null === rawEvents) return null;
+  if (null === rawEvents) return [];
 
   return Object.values(rawEvents).map(event => ({...event, date: new Date(event.date)}));
 };
