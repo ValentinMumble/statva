@@ -7,7 +7,13 @@ import {Activity, DetailedActivity} from '../models/strava';
  * storage or a full disk only means waiting for the network, as before.
  */
 
-type CachedData = {activities: Activity[]; activityMeta: Record<string, DetailedActivity>};
+type CachedData = {
+  activities: Activity[];
+  activityMeta: Record<string, DetailedActivity>;
+  // When each was last up to date, on the server's clock: only what changed since is read again.
+  // Null for details not all there; missing in what an older version kept.
+  readAt?: {activities: number | null; details: number | null};
+};
 
 const DATABASE = 'statva';
 const STORE = 'rider';

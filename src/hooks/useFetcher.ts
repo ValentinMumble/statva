@@ -33,6 +33,7 @@ import {
   updateSharedRide,
   getActivities,
   getActivitySummaries,
+  getChanges,
   getEvents,
   getExpenses,
   getFTPTests,
@@ -62,6 +63,7 @@ type Fetcher<T> = (...args: any[]) => Promise<T>;
 // Every call the app makes for data, by name: the real server, or the demo in memory.
 const REAL: Record<string, Fetcher<unknown>> = {
   'activities.get': getActivitySummaries,
+  'activities.changes': getChanges,
   'activities.sync': syncActivities,
   'activities.backfill': backfillActivities,
   'activity.refresh': refreshActivity,
@@ -116,6 +118,8 @@ const REAL: Record<string, Fetcher<unknown>> = {
 
 const DEMO: typeof REAL = {
   'activities.get': demoBackend.getActivities,
+  // The demo keeps nothing in the browser: it always reads everything.
+  'activities.changes': () => Promise.reject(new Error('The demo has no changes to read')),
   'activities.sync': demoBackend.sync,
   'activities.backfill': demoBackend.backfill,
   'activity.refresh': demoBackend.refreshActivity,

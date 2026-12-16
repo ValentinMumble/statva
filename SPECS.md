@@ -700,10 +700,11 @@ adds that prefix itself, so no request can reach another rider's data or the tok
 | `merge` | A merge Strava refused, with its file, until uploaded again or forgotten | server, never read by the browser |
 | `profile` | The rider's Strava profile (name, gear, FTP), as last read | server, served by `/api/strava` |
 | `ride-bookmarks` | The shared rides the rider bookmarked, by id | server, served by `/api/activity` |
+| `activities-changed`, `details-changed` | When each activity and its details last changed or were removed, by id, so a browser that keeps them reads only what is new to it | server, served as the changes since a time |
 | `segment-activities`, `segment-due` | The activities whose efforts were read, and when each segment's fastest time is due | server only |
 
 The rider can read every name but the server-only `merge`, `profile`, `ride-bookmarks`,
-`segment-activities` and `segment-due`,
+`activities-changed`, `details-changed`, `segment-activities` and `segment-due`,
 and write only their own six. Shared keys:
 `strava_tokens` (every rider's tokens, never reachable from the browser),
 `strava:usage` (the app's rate limit usage), `ride-share:<id>` (a ride shared by link and
@@ -713,9 +714,10 @@ session key, never the password, never reachable from the browser).
 
 The browser also keeps the rider's activities and their details as last loaded (IndexedDB
 `statva`, one entry per athlete, saved once the whole list has arrived and again after each
-change). A visit shows them at once, then the first sync reloads the list whole and the
-details reload when a page needs them. Logging out or disconnecting deletes them from the
-browser. In a private window or with storage blocked, the app loads from the server as before.
+change), with the time they were last up to date. A visit shows them at once, then reads only
+what changed since: the list's after the first sync, the details' when a page needs them.
+Logging out or disconnecting deletes them from the browser. In a private window or with storage
+blocked, the app loads from the server as before.
 
 A service worker (`sw/sw.js`, written into the build with the list of its files and an id that
 changes with them) keeps the page and every file of the build on the device, the fonts outside

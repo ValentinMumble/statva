@@ -5,6 +5,7 @@ import {SyncReport} from '../api';
 import {Activity, DetailedActivity} from '../models/strava';
 import {compareIds} from '../models/strava-id';
 import {backfillOnce} from './backfill';
+import {readAt, readChanges, withChanges} from './changes';
 import {getFetcher} from './useFetcher';
 import {useFtp} from './useFtp';
 import {useActivityMeta} from './useActivityMeta';
@@ -15,7 +16,10 @@ const fetchLatest = getFetcher<Activity[]>('activities.latest');
 // Enough for the home page and the top of the list, in one small call.
 const FIRST_COUNT = 20;
 
-const byId = (activities: Activity[]): Record<number, Activity> =>
+const readWholeList = async (onPage?: (sofar: Activity[]) => void): Promise<Activity[]> =>
+  await fetchActivities(onPage, (at: number) => (readAt.activities = at));
+
+const byId = (activities: Activity[]): Record<string, Activity> =>
   Object.fromEntries(activities.map(activity => [activity.id, activity]));
 const syncActivities = getFetcher<SyncReport>('activities.sync');
 const fetchSomeDetails = getFetcher<Record<string, DetailedActivity | null>>('activities.details.some');
@@ -26,7 +30,7 @@ const DETAILS_PER_READ = 50;
 let backfilling = false;
 // Whether the whole list has arrived once: until then what is on screen is only its first pages.
 let wholeListLoaded = false;
-// Whether the list on screen came from this browser's cache: the first sync then reloads it whole.
+// Whether the list on screen came from this browser's cache: the first sync then reads what changed since.
 let listFromCache = false;
 
 /** The list is the whole one this browser kept from an earlier visit. */
@@ -70,14 +74,19 @@ const useAllActivities = () => {
 
   // On opening, the newest activities show at once, then the whole list arrives page by
   // page. Every step of a first load adds to the list rather than replacing it, so what a
-  // sync brings in meanwhile stays. Once there is a list, a refresh swaps it in whole.
+  // sync brings in meanwhile stays. Once there is a whole list, a refresh reads what changed since.
   const query = useQuery({
     queryKey: ['activities'],
     queryFn: async () => {
-      if (undefined !== queryClient.getQueryData(['activities'])) return await fetchActivities();
+      if (undefined !== queryClient.getQueryData(['activities'])) {
+        const changes = await readChanges<Activity>('activities');
+        if (null === changes) return await readWholeList();
+
+        return Object.values(withChanges(byId(queryClient.getQueryData<Activity[]>(['activities']) ?? []), changes));
+      }
 
       addToList(await fetchLatest(FIRST_COUNT));
-      const all = await fetchActivities((sofar: Activity[]) => addToList(sofar));
+      const all = await readWholeList(addToList);
       wholeListLoaded = true;
 
       return addToList(all) ?? all;
@@ -117,8 +126,8 @@ const useAllActivities = () => {
     // The newest activities are fetched again, not the whole list, even when this sync found none:
     // Strava's webhook stores a new activity on the server as soon as it is uploaded (and removes
     // a deleted one), so the sync has nothing to do, but this screen has not seen it yet. One
-    // small call. A list from this browser's cache is reloaded whole instead, once the sync has
-    // stored what it found: older activities may have changed since it was kept.
+    // small call. A list from this browser's cache gets everything that changed since it was kept
+    // instead, older activities too, once the sync has stored what it found.
     if (listFromCache && !pagedHistory) await queryClient.invalidateQueries({queryKey: ['activities']});
     else if (!pagedHistory) replaceLatest(await fetchLatest(FIRST_COUNT));
     listFromCache = false;
