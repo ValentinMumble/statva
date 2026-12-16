@@ -1,4 +1,4 @@
-import {getActivitySummaries} from './redis';
+import {getActivitySummaries, getEvents} from './redis';
 import {Activity} from '../models/strava';
 
 // Three pages of the stored list, as the server sends them.
@@ -17,4 +17,10 @@ test('shows each page as it arrives, then returns the whole list', async () => {
 
   expect(seen).toEqual([2, 3]);
   expect(all.map(({id}) => id)).toEqual([1, 2, 3, 4]);
+});
+
+test('gives an empty list to a rider who has logged no part yet', async () => {
+  global.fetch = (async () => new Response('null')) as typeof fetch;
+
+  expect(await getEvents()).toEqual([]);
 });
