@@ -54,6 +54,7 @@ import {ActivityNote, ActivityPhoto, IgnoredByStravaError, NoWriteAccessError, U
 import {DateInput, TimeInput, toaster} from '../../components/ui';
 import {Card, CardTitle} from '../components/Card';
 import {DaylightBar} from '../components/DaylightBar';
+import {DRAWER, DrawerBar} from '../components/DrawerBar';
 import {GearField} from '../components/GearField';
 import {TopTenTrophy} from '../components/HighlightTags';
 import {sportIcon} from '../components/sport';
@@ -266,7 +267,12 @@ const DuplicateActivity = ({activity}: {activity: Activity}) => {
   };
 
   return (
-    <Dialog.Root open={open} onOpenChange={({open: isOpen}) => setOpen(isOpen)} size="xs" placement="center">
+    <Dialog.Root
+      open={open}
+      onOpenChange={({open: isOpen}) => setOpen(isOpen)}
+      size="xs"
+      placement={{base: 'bottom', md: 'center'}}
+    >
       <Dialog.Trigger asChild={true}>
         <Button size="sm" variant="ghost">
           <LuCopy /> Duplicate
@@ -275,7 +281,8 @@ const DuplicateActivity = ({activity}: {activity: Activity}) => {
       <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
-          <Dialog.Content>
+          <Dialog.Content {...DRAWER}>
+            <DrawerBar onClose={() => setOpen(false)} />
             <Dialog.Header>
               <Dialog.Title>Duplicate {activity.name}</Dialog.Title>
             </Dialog.Header>

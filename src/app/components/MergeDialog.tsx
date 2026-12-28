@@ -21,6 +21,7 @@ import {getFetcher} from '../../hooks/useFetcher';
 import {MergeChoice, MergePart, mergePlan, MergeResult, messagePieces, PendingMerge} from '../../models';
 import {Activity} from '../../models/strava';
 import {duration, km} from '../format';
+import {DRAWER, DrawerBar} from './DrawerBar';
 import {GearField} from './GearField';
 
 const mergeActivities = getFetcher<MergeResult>('activities.merge');
@@ -166,7 +167,8 @@ const MergeDialog = ({open, onOpenChange, activities = [], pending = null, onDon
       <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
-          <Dialog.Content marginBottom={{base: '0', md: 'auto'}} borderBottomRadius={{base: '0', md: 'l3'}}>
+          <Dialog.Content {...DRAWER}>
+            {'working' !== step.kind && <DrawerBar onClose={close} />}
             <Dialog.Header>
               <Dialog.Title>
                 {'merged' === step.kind
