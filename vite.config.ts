@@ -37,6 +37,8 @@ export default defineConfig({
   },
   server: {
     host: true,
+    // Open to the Wi-Fi (for a phone), so never the files that hold secrets: Vite's own list, plus .session-secret.local
+    fs: {deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '*.local']},
     // The dev server has no server functions: shared rides are read from the live site, so a
     // share link opens here too (/w/<id>). Reading one needs no login.
     proxy: {'/api/activity': {target: 'https://statva.vumble.dev', changeOrigin: true}},
