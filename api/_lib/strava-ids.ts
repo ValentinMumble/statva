@@ -28,8 +28,8 @@ const readStravaJson = async <T>(message: Request | Response): Promise<T> => par
 /** Data stored before ids were strings (activities, a merge waiting), with its ids as strings now. */
 const withStringIds = <T>(value: T): T => (null === value ? value : parseStravaJson<T>(JSON.stringify(value)));
 
-/** Whether a text is a Strava id: digits only. */
-const isStravaId = (text: unknown): text is string => 'string' === typeof text && /^\d{1,20}$/.test(text);
+/** Whether a text is a Strava id: digits only, with no zero in front, so an activity has one id only. */
+const isStravaId = (text: unknown): text is string => 'string' === typeof text && /^[1-9]\d{0,19}$/.test(text);
 
 /** Orders ids from the newest (the highest) to the oldest, without turning them into numbers. */
 const newestFirst = (first: string, second: string): number =>

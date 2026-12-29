@@ -45,6 +45,7 @@ describe('Strava ids', () => {
 
   it('tells an id from anything else', () => {
     expect(isStravaId('18446744073709551615')).toBe(true);
-    expect(['', '-1', '1.5', '12a', null, 12].map(isStravaId)).toEqual([false, false, false, false, false, false]);
+    for (const text of ['', '-1', '1.5', '12a', '012', '12?x=1', '../12', null, 12])
+      expect(isStravaId(text)).toBe(false);
   });
 });

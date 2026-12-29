@@ -2,8 +2,9 @@ import {allowedAthletes, webhookVerifyToken} from './_lib/env.js';
 import {json} from './_lib/http.js';
 import {TOKENS_KEY} from './_lib/keys.js';
 import {redis} from './_lib/redis.js';
+import {isActivityRead} from './_lib/segments.js';
 import {forgetTokens, hasAccess} from './_lib/strava.js';
-import {readStravaJson} from './_lib/strava-ids.js';
+import {isStravaId, readStravaJson} from './_lib/strava-ids.js';
 import {applyRideRules, refreshActivity} from './_lib/sync.js';
 
 type StravaEvent = {
@@ -28,9 +29,10 @@ export const GET = (request: Request): Response => {
 /**
  * Strava tells us when an activity is created, changed or deleted, and when a rider
  * disconnects. Strava does not sign these calls, so nothing here trusts the event:
- * activities are fetched again from Strava, and a disconnect is checked with Strava before
- * the tokens are dropped. The rider's data stays: once Statva's API access lapses, that
- * check fails for anyone's forged call, and Disconnect in Settings deletes the data.
+ * its id must be one, activities are fetched again from Strava, ride rules run only the first
+ * time an activity is read, and a disconnect is checked with Strava before the tokens are
+ * dropped. The rider's data stays: once Statva's API access lapses, that check fails for
+ * anyone's forged call, and Disconnect in Settings deletes the data.
  */
 export const POST = async (request: Request): Promise<Response> => {
   // Its ids are numbers with no string twin: read as text, so a 64-bit id stays whole.
@@ -45,9 +47,10 @@ export const POST = async (request: Request): Promise<Response> => {
     return json({ok: true});
   }
 
-  if ('activity' === event.object_type) {
+  if ('activity' === event.object_type && isStravaId(event.object_id)) {
+    const isNew = 'create' === event.aspect_type && !(await isActivityRead(event.owner_id, event.object_id));
     const activity = await refreshActivity(event.owner_id, event.object_id);
-    if ('create' === event.aspect_type) await applyRideRules(event.owner_id, activity);
+    if (isNew) await applyRideRules(event.owner_id, activity);
   }
 
   if ('athlete' === event.object_type && 'false' === event.updates?.authorized && !(await hasAccess(event.owner_id))) {

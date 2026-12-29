@@ -202,6 +202,10 @@ const visitsOf = (detail: StravaActivity): Map<string, SegmentVisit> => {
   return visits;
 };
 
+/** Whether an activity was read from Strava to the end before: its details and its segments are stored. */
+const isActivityRead = async (athleteId: string, activityId: string): Promise<boolean> =>
+  null !== (await redis().hget(athleteKey(athleteId, READ_ACTIVITIES), activityId));
+
 /**
  * Notes what an activity's segment efforts say: new segments, a better time, a top 10 place, one
  * more try. Reading the same activity again changes nothing but a better time. Gives the segments
@@ -210,7 +214,7 @@ const visitsOf = (detail: StravaActivity): Map<string, SegmentVisit> => {
 const foldEfforts = async (athleteId: string, detail: StravaActivity): Promise<StoredSegment[]> => {
   // Noted as read last, once its segments are stored: a call cut short reads it again.
   const readKey = athleteKey(athleteId, READ_ACTIVITIES);
-  const firstRead = null === (await redis().hget(readKey, detail.id));
+  const firstRead = !(await isActivityRead(athleteId, detail.id));
 
   const visits = visitsOf(detail);
   if (0 === visits.size) {
@@ -483,6 +487,7 @@ export {
   backfillSegments,
   CALL_MS,
   foldEfforts,
+  isActivityRead,
   packSegment,
   READ_ACTIVITIES,
   DUE as SEGMENTS_DUE,

@@ -670,18 +670,19 @@ stored with number ids are read back with string ids.
 
 ### 11.4 Webhook
 Strava calls it when an activity is created, changed or deleted, and when a rider
-disconnects. These calls are not signed, so nothing trusts the event: other athletes are
-ignored, an activity event fetches the activity again (removed if Strava answers 404),
-and a disconnect is checked with Strava before the tokens are dropped. The data stays
-(Disconnect in Settings deletes it): once the API access lapses, the check fails for anyone.
+disconnects. These calls are not signed, so nothing trusts the event: other athletes and
+ids that are not Strava's are ignored, an activity event fetches the activity again (removed
+if Strava answers 404), and a disconnect is checked with Strava before the tokens are dropped.
+The data stays (Disconnect in Settings deletes it): once the API access lapses, the check
+fails for anyone.
 
 On a new activity (and on one a sync brings in after the history is in), the rider's ride
 rules apply: a pedalled ride, short enough, on a weekday if asked, whose farthest point
 from its start is by the rule's place, gets the rule's name (only if its own has no
-emoji), the commute flag and the bike, on Strava and in Statva. Only then, so a change
-made on Strava later is never undone. Strava does not let apps change the commute flag, so
-that part is left out where Strava keeps it; what it takes (name, bike) is stored. A merge
-Statva uploaded (a merge, 3.5, or a copy, 4) is left as the rider set it up.
+emoji), the commute flag and the bike, on Strava and in Statva. Only the first time it is
+read, so a change made on Strava later is never undone. Strava does not let apps change the
+commute flag, so that part is left out where Strava keeps it; what it takes (name, bike) is
+stored. A merge Statva uploaded (a merge, 3.5, or a copy, 4) is left as the rider set it up.
 
 ### 11.5 What Statva stores
 Upstash Redis hashes. Each rider's data sits under `athlete:<id>:<name>`. The store route

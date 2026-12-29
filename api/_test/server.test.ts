@@ -253,6 +253,31 @@ describe('ride rules', () => {
     expect(fake.strava.puts).toEqual([]);
   });
 
+  it('never undoes a later change when a create event comes again', async () => {
+    const fake = withRule();
+    const create = {object_type: 'activity', object_id: 7001, aspect_type: 'create', owner_id: 42};
+    await hook(create);
+    Object.assign(fake.strava.activities[0], {name: 'Lunch Ride', gear_id: 'b2'});
+    fake.strava.puts = [];
+
+    await hook(create);
+
+    expect(fake.strava.puts).toEqual([]);
+    expect(fake.read('athlete:42:activities')['7001']).toMatchObject({name: 'Lunch Ride', gear_id: 'b2'});
+  });
+
+  it('applies when Strava sends the event again after a first call cut short', async () => {
+    const fake = withRule();
+    const create = {object_type: 'activity', object_id: 7001, aspect_type: 'create', owner_id: 42};
+    fake.strava.rateLimited = true;
+    await expect(hook(create)).rejects.toThrow('rate limit');
+    fake.strava.rateLimited = false;
+
+    await hook(create);
+
+    expect(fake.strava.puts).toHaveLength(1);
+  });
+
   it('leaves a merge Statva uploaded as the rider set it up', async () => {
     const fake = withRule();
     fake.strava.activities[0].external_id = 'statva-merge-1.tcx';
@@ -522,6 +547,18 @@ describe('webhook', () => {
     );
 
     expect(fake.strava.calls).toContain('/api/v3/activities/9007199254740993');
+  });
+
+  it('ignores an activity id that is not one', async () => {
+    const fake = install();
+    fake.login('42');
+    fake.strava.activities = makeActivities(1);
+
+    for (const id of ['1001?copy=1', '../athlete', '01001', '', -1, null])
+      await hook({object_type: 'activity', object_id: id, aspect_type: 'create', owner_id: 42});
+
+    expect(fake.strava.calls).toEqual([]);
+    expect(fake.read('athlete:42:activities')).toEqual({});
   });
 
   it('does not delete an activity Strava still has, whatever the event says', async () => {
