@@ -24,4 +24,11 @@ const allowedAthletes = (): string[] =>
 const webhookVerifyToken = (): string =>
   createHmac('sha256', env('STRAVA_CLIENT_SECRET')).update('statva-webhook').digest('hex').slice(0, 32);
 
-export {allowedAthletes, env, webhookVerifyToken};
+/**
+ * The last part of the webhook's address, which only Strava is given: Strava does not sign its calls, so this is what
+ * tells them from anyone else's. scripts/webhook-subscribe.mjs computes the same value.
+ */
+const webhookKey = (): string =>
+  createHmac('sha256', env('STRAVA_CLIENT_SECRET')).update('statva-webhook-address').digest('hex').slice(0, 32);
+
+export {allowedAthletes, env, webhookKey, webhookVerifyToken};

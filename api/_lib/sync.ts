@@ -142,6 +142,8 @@ const refreshActivity = async (athleteId: string, activityId: string): Promise<S
   if (!response.ok) throw new Error(`Strava sent activity ${activityId} with ${response.status}`);
 
   const detail = await readStravaJson<StravaActivity>(response);
+  // Strava also shows other riders' public activities: only the rider's own are kept.
+  if (undefined !== detail.athlete && detail.athlete.id !== athleteId) return null;
   await saveEntries(athleteId, 'activities', {[activityId]: summaryOf(detail)});
   await storeDetail(athleteId, detail, await powerOf(athleteId, detail));
   await foldEfforts(athleteId, detail);

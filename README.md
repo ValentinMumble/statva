@@ -96,6 +96,9 @@ database. Both have free plans that are enough for a few riders.
    node scripts/webhook-subscribe.mjs https://your-domain
    ```
 
+   Strava gets an address only it knows, made from the client secret: run it again if you
+   change that secret.
+
 ### Riding with friends
 
 A new Strava API app can only be used by its owner. From its settings page you can raise

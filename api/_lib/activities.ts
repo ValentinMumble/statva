@@ -21,6 +21,7 @@ type StravaSegmentEffort = {
 
 type StravaActivity = {
   id: string;
+  athlete?: {id: string};
   start_date: string;
   segment_efforts?: StravaSegmentEffort[];
   map?: {id?: string; summary_polyline?: string; polyline?: string};

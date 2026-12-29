@@ -12,6 +12,9 @@ const EXPIRY_MARGIN_SECONDS = 120;
 
 type Tokens = {access_token: string; refresh_token: string; expires_at: number};
 
+/** Strava refuses to renew an athlete's tokens: they took Statva's access away. */
+class AccessRevokedError extends Error {}
+
 const requestTokens = async (body: Record<string, string>): Promise<Tokens & {athlete?: {id: string}}> => {
   const response = await fetch(TOKEN_ENDPOINT, {
     method: 'POST',
@@ -19,7 +22,11 @@ const requestTokens = async (body: Record<string, string>): Promise<Tokens & {at
     body: JSON.stringify({client_id: env('STRAVA_CLIENT_ID'), client_secret: env('STRAVA_CLIENT_SECRET'), ...body}),
   });
 
-  if (!response.ok) throw new Error(`Strava token request failed: ${response.status}`);
+  if (!response.ok) {
+    const isRefused = (await response.text().catch(() => '')).includes('RefreshToken');
+
+    throw new (isRefused ? AccessRevokedError : Error)(`Strava token request failed: ${response.status}`);
+  }
 
   return await readStravaJson<Tokens & {athlete?: {id: string}}>(response);
 };
@@ -100,13 +107,16 @@ const forgetTokens = async (athleteId: string): Promise<void> => {
   await redis().hdel(TOKENS_KEY, athleteId);
 };
 
-/** Whether Statva still has access to the athlete, checked with Strava itself. */
-const hasAccess = async (athleteId: string): Promise<boolean> => {
+/**
+ * Whether Strava says the athlete took Statva's access away. Only its plain refusal counts: a rate limit reached, or
+ * Strava out of order, says nothing, and the tokens are kept.
+ */
+const isRevoked = async (athleteId: string): Promise<boolean> => {
   try {
-    return (await stravaGet(athleteId, 'athlete')).ok;
-  } catch {
-    return false;
+    return 401 === (await stravaGet(athleteId, 'athlete')).status;
+  } catch (error) {
+    return error instanceof AccessRevokedError;
   }
 };
 
-export {deauthorize, exchangeCode, forgetTokens, hasAccess, stravaGet, stravaPut, stravaUpload};
+export {deauthorize, exchangeCode, forgetTokens, isRevoked, stravaGet, stravaPut, stravaUpload};

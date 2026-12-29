@@ -1,6 +1,6 @@
 import {install, makeActivities} from './fakes.js';
 import {canBackfill} from '../_lib/budget.js';
-import {webhookVerifyToken} from '../_lib/env.js';
+import {webhookKey, webhookVerifyToken} from '../_lib/env.js';
 import {backfillActivities, changeActivity, syncActivities, refreshActivity} from '../_lib/sync.js';
 import {sessionCookie} from '../_lib/session.js';
 import {POST as store} from '../store.js';
@@ -20,8 +20,8 @@ const storeCall = async (athleteId: string | null, body: unknown) =>
     }),
   );
 
-const hook = async (event: unknown) =>
-  await webhook(new Request(`${ORIGIN}/api/webhook`, {method: 'POST', body: JSON.stringify(event)}));
+const hook = async (event: unknown, key = webhookKey()) =>
+  await webhook(new Request(`${ORIGIN}/api/webhook?key=${key}`, {method: 'POST', body: JSON.stringify(event)}));
 
 describe('sync', () => {
   it('pages through the whole history a few pages per call, then only asks for what is new', async () => {
@@ -524,6 +524,34 @@ describe('webhook', () => {
     expect(check('wrong').status).toBe(403);
   });
 
+  it('refuses a call that does not come to its secret address', async () => {
+    const fake = install();
+    fake.login('42');
+    fake.strava.activities = makeActivities(1);
+
+    for (const key of ['', 'wrong', webhookVerifyToken()]) {
+      const answer = await hook({object_type: 'activity', object_id: 1001, aspect_type: 'create', owner_id: 42}, key);
+      expect(answer.status).toBe(403);
+    }
+
+    expect(fake.strava.calls).toEqual([]);
+  });
+
+  it('leaves out the activity of another rider', async () => {
+    const fake = install();
+    fake.login('42');
+    fake.strava.activities = [{...makeActivities(1)[0], athlete: {id: 99}}];
+
+    await hook({object_type: 'activity', object_id: 1001, aspect_type: 'create', owner_id: 42});
+
+    expect(fake.read('athlete:42:activities')).toEqual({});
+
+    fake.strava.activities = [{...makeActivities(1)[0], athlete: {id: 42}}];
+    await hook({object_type: 'activity', object_id: 1001, aspect_type: 'create', owner_id: 42});
+
+    expect(Object.keys(fake.read('athlete:42:activities'))).toEqual(['1001']);
+  });
+
   it('stores a new activity', async () => {
     const fake = install();
     fake.login('42');
@@ -540,7 +568,7 @@ describe('webhook', () => {
 
     // Written by hand: JSON.stringify would round the id, as JSON.parse would.
     await webhook(
-      new Request(`${ORIGIN}/api/webhook`, {
+      new Request(`${ORIGIN}/api/webhook?key=${webhookKey()}`, {
         method: 'POST',
         body: '{"object_type":"activity","object_id":9007199254740993,"aspect_type":"create","owner_id":42}',
       }),
@@ -607,6 +635,12 @@ describe('webhook', () => {
 
     await hook(disconnect);
     expect(fake.read('athlete:42:activities')['1001']).toBeDefined();
+
+    // Strava too busy to answer does not mean the access is gone.
+    fake.strava.rateLimited = true;
+    await hook(disconnect);
+    expect(fake.read('strava_tokens')['42']).toBeDefined();
+    fake.strava.rateLimited = false;
 
     fake.strava.tokens[42] = false;
     await hook(disconnect);

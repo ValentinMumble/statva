@@ -12,6 +12,7 @@
   },
   "rewrites": [
     {"source": "/api/auth/:step", "destination": "/api/auth?step=:step"},
+    {"source": "/api/webhook/:key", "destination": "/api/webhook?key=:key"},
     {"source": "/((?!api/|assets/|src/|node_modules/|@).*)", "destination": "/"}
   ]
 }
