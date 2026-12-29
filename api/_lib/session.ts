@@ -20,8 +20,22 @@ const sessionCookie = (athleteId: string): string => {
 
 const clearSessionCookie = (): string => cookie(SESSION_COOKIE, '', 0);
 
-/** The athlete id of a valid, unexpired session, or null. */
+/**
+ * True when another site's page asks to change something. Browsers say where a request comes from. The cookie alone is
+ * not enough: every other app on vumble.dev counts as the same site for SameSite, so it goes with their requests too.
+ */
+const isForeignWrite = (request: Request): boolean => {
+  if ('GET' === request.method || 'HEAD' === request.method) return false;
+
+  const from = request.headers.get('sec-fetch-site');
+
+  return null !== from && 'same-origin' !== from && 'none' !== from;
+};
+
+/** The athlete id of a valid, unexpired session, or null, also when another site asks to change something. */
 const readSession = (request: Request): string | null => {
+  if (isForeignWrite(request)) return null;
+
   const [athleteId, expiresAt, signature] = (readCookie(request, SESSION_COOKIE) ?? '').split('.');
 
   if (undefined === signature) return null;

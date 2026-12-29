@@ -1,4 +1,5 @@
 import {install} from './fakes.js';
+import {readSession} from '../_lib/session.js';
 import {GET as auth} from '../auth.js';
 import {GET as strava} from '../strava.js';
 
@@ -86,6 +87,21 @@ describe('login', () => {
     const kept = await strava(request('/api/strava?path=athlete', session));
     expect(kept.status).toBe(200);
     expect(await kept.json()).toEqual({id: '42'});
+  });
+
+  it('takes no change asked by another site, or another vumble.dev app, with the session', async () => {
+    install();
+    const session = await logIn();
+    const from = (site: string, method: string) =>
+      readSession(new Request(`${ORIGIN}/api/store`, {method, headers: {cookie: session, 'sec-fetch-site': site}}));
+
+    expect(from('same-origin', 'POST')).toBe('42');
+    expect(from('none', 'POST')).toBe('42');
+    for (const site of ['same-site', 'cross-site']) {
+      for (const method of ['POST', 'PUT', 'DELETE']) expect(from(site, method)).toBeNull();
+      // A link from elsewhere still opens.
+      expect(from(site, 'GET')).toBe('42');
+    }
   });
 
   it('refuses a missing or edited session', async () => {
