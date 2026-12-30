@@ -143,8 +143,10 @@ For a ride recorded in parts (a watch stopped and started again). **Merge** next
 count (on a phone, a merge icon beside the lock, the count beside the header's title) turns the rows into checkboxes: pick 2 to 10 activities, then **Merge**. A dialog
 lists the parts in time order with their total distance, moving time and the stops between
 them, and asks for the name (the first part's), the bike or shoes and the commute flag
-(the first part's too). Parts that overlap in time cannot be merged: they were recorded
-twice, not in parts.
+(the first part's too). A part may fall in another's pause: its points go in at their own
+time. Parts recorded while another moved cannot be merged: they were recorded twice, not in
+parts. The dialog says so when two move for longer than the time they share; otherwise the
+server tells from their points (between two of them, the other part went under 1 m/s).
 
 The server joins the parts' data streams (time, position, altitude, distance running on
 from part to part, heart rate, cadence, power) into a TCX file and uploads it to Strava as

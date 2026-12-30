@@ -194,7 +194,7 @@ const MergeDialog = ({open, onOpenChange, activities = [], pending = null, onDon
                     ))}
                     <Text color="fg.muted">
                       {km(plan.distance, locale)} · {duration(plan.movingTime)} moving
-                      {0 < plan.gaps.length && !plan.overlaps
+                      {0 < plan.gaps.length && !plan.nested
                         ? ` · stops of ${plan.gaps.map(gap => duration(gap)).join(', ')}`
                         : ''}
                     </Text>
@@ -202,6 +202,11 @@ const MergeDialog = ({open, onOpenChange, activities = [], pending = null, onDon
                   {plan.overlaps && (
                     <Text fontSize="sm" color="fg.error">
                       Some of these overlap in time: they were recorded twice, not in parts.
+                    </Text>
+                  )}
+                  {plan.nested && !plan.overlaps && (
+                    <Text fontSize="sm" color="fg.muted">
+                      Some were recorded in another's pause: they go in at their own time.
                     </Text>
                   )}
                   {plan.mixedSports && (

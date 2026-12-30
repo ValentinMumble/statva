@@ -70,6 +70,8 @@ const POLL_MS = 2000;
 const POLLS = 20;
 // How far the merge moves from its first part's start, for Strava not to take it for that part.
 const SHIFT_MS = 1000;
+// Metres a second under which a part stands still between two of its points: slower than a walk.
+const STILL_SPEED = 1;
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /** How far the points go: the last distance among them, or the fallback without any. */
@@ -97,29 +99,48 @@ const pointsOf = ({activity, streams}: Part): Point[] => {
   }));
 };
 
+/** Whether a part stood still from one of its points to the next: not known without a distance. */
+const stoodStill = (from: Point, to: Point): boolean =>
+  undefined !== from.distance &&
+  undefined !== to.distance &&
+  (to.distance - from.distance) / ((to.time - from.time) / 1000) < STILL_SPEED;
+
 /**
- * The parts' points in time order, the distance running on from one part to the next. Parts
- * must follow one another: overlapping ones were recorded twice, not in parts.
+ * The parts' points in time order, the distance adding up across them. A part may fall in
+ * another's pause; one recorded while another moved was recorded twice, not in parts.
  */
 const joinParts = (parts: Part[]): Point[] => {
-  const joined: Point[] = [];
-  let covered = 0;
-
-  for (const part of [...parts].sort((first, second) =>
-    first.activity.start_date.localeCompare(second.activity.start_date),
-  )) {
+  const all = parts.flatMap(part => {
     const points = pointsOf(part);
     if (0 === points.length) throw new UploadError(`"${part.activity.name}" has no recorded data to merge`, 422);
-    if (0 < joined.length && points[0].time <= joined[joined.length - 1].time)
-      throw new UploadError(`"${part.activity.name}" overlaps the part before it`, 422);
 
-    const offset = covered;
-    for (const point of points)
-      joined.push(undefined === point.distance ? point : {...point, distance: point.distance + offset});
-    covered = lastDistance(joined, covered);
-  }
+    return points.map(point => ({part, point}));
+  });
+  all.sort((first, second) => first.point.time - second.point.time);
 
-  return joined;
+  // Each part's latest point so far, and where it is among them all.
+  const latest = new Map<Part, {point: Point; index: number}>();
+  let covered = 0;
+
+  return all.map(({part, point}, index) => {
+    const before = latest.get(part);
+    const together = 0 < index && all[index - 1].part !== part && all[index - 1].point.time === point.time;
+    const interrupted = undefined !== before && before.index !== index - 1;
+    if (together || (interrupted && !stoodStill(before.point, point)))
+      throw new UploadError(
+        `"${part.activity.name}" overlaps another part: they were recorded twice, not in parts`,
+        422,
+      );
+
+    // The last distance known goes on, for the points without one.
+    const reached = before?.point.distance ?? 0;
+    latest.set(part, {point: {...point, distance: point.distance ?? before?.point.distance}, index});
+    if (undefined === point.distance) return point;
+    covered += point.distance - reached;
+
+    // Strava's distances are to 10 cm: adding them up must not write 0.30000000000000004.
+    return {...point, distance: Number(covered.toFixed(1))};
+  });
 };
 
 // TCX only knows three sports; the exact one goes with the upload.

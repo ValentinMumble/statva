@@ -72,9 +72,40 @@ describe('joining parts', () => {
     expect(points.map(({distance}) => distance)).toEqual([0, 400, 400, 900]);
   });
 
-  it('refuses parts that overlap, or have no recorded data', () => {
+  it("puts parts recorded in another's pause inside it, the distance adding up in time order", () => {
+    const points = joinParts([
+      part(1, '2026-10-28T14:00:00Z', [0, 60, 7200, 7260], [0, 400, 410, 900]),
+      part(2, '2026-10-28T14:30:00Z', [0, 60], [0, 500]),
+      part(3, '2026-10-28T15:00:00Z', [0, 60], [0, 300]),
+    ]);
+
+    expect(points.map(({time}) => new Date(time).toISOString().slice(11, 16))).toEqual([
+      '14:00',
+      '14:01',
+      '14:30',
+      '14:31',
+      '15:00',
+      '15:01',
+      '16:00',
+      '16:01',
+    ]);
+    expect(points.map(({distance}) => distance)).toEqual([0, 400, 400, 900, 900, 1200, 1210, 1700]);
+  });
+
+  it('refuses parts recorded while another moved, or without recorded data', () => {
     expect(() =>
-      joinParts([part(1, '2026-10-28T14:00:00Z', [0, 600], [0, 1]), part(2, '2026-10-28T14:05:00Z', [0, 60], [0, 1])]),
+      joinParts([
+        part(1, '2026-10-28T14:00:00Z', [0, 600], [0, 4000]),
+        part(2, '2026-10-28T14:05:00Z', [0, 60], [0, 400]),
+      ]),
+    ).toThrow('overlaps');
+    // The same ride on two devices, at the same seconds.
+    expect(() =>
+      joinParts([part(1, '2026-10-28T14:00:00Z', [0, 5], [0, 40]), part(2, '2026-10-28T14:00:00Z', [0, 5], [0, 40])]),
+    ).toThrow('overlaps');
+    // No distance: nothing says the first stood still.
+    expect(() =>
+      joinParts([part(1, '2026-10-28T14:00:00Z', [0, 600], []), part(2, '2026-10-28T14:05:00Z', [0, 60], [0, 400])]),
     ).toThrow('overlaps');
     expect(() =>
       joinParts([part(1, '2026-10-28T14:00:00Z', [], []), part(2, '2026-10-28T15:00:00Z', [0], [0])]),

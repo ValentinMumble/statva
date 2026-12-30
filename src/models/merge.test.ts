@@ -21,10 +21,17 @@ describe('merge plan', () => {
     expect(plan.movingTime).toBe(45 * 60);
     expect(plan.elapsedTime).toBe(50 * 60);
     expect(plan.gaps).toEqual([5 * 60]);
-    expect(plan).toMatchObject({overlaps: false, mixedSports: false});
+    expect(plan).toMatchObject({nested: false, overlaps: false, mixedSports: false});
   });
 
-  it('notices parts that overlap, and parts of different sports', () => {
+  it("takes parts recorded in another's pause", () => {
+    const paused = {...part(1, '2026-10-28T09:00:00Z', 600, 9), moving_time: 25 * 60};
+    const plan = mergePlan([paused, part(2, '2026-10-28T13:00:00Z', 10, 4), part(3, '2026-10-28T14:00:00Z', 10, 4)]);
+
+    expect(plan).toMatchObject({nested: true, overlaps: false, elapsedTime: 600 * 60, movingTime: 45 * 60});
+  });
+
+  it('notices parts recorded twice, and parts of different sports', () => {
     const plan = mergePlan([
       part(1, '2026-10-28T14:00:00Z', 25, 10),
       part(2, '2026-10-28T14:20:00Z', 10, 2, ActivityType.Run),

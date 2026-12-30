@@ -44,12 +44,21 @@ type MergePlan = {
   elapsedTime: number;
   // Seconds stopped between one part and the next.
   gaps: number[];
+  // A part starts before another ends: it was recorded in its pause, or twice.
+  nested: boolean;
+  // Two parts move for longer than the time they share: recorded twice, not in parts. Under
+  // that, only their points tell, and the server refuses the merge.
   overlaps: boolean;
   // Different sports among the parts: the merge takes the first one's.
   mixedSports: boolean;
 };
 
 const endOf = ({start_date, elapsed_time}: Activity): number => new Date(start_date).getTime() + elapsed_time * 1000;
+
+/** Whether two activities, the first one starting first, move for longer than from the first start to the last end. */
+const movesTwice = (first: Activity, second: Activity): boolean =>
+  first.moving_time + second.moving_time >
+  (Math.max(endOf(first), endOf(second)) - new Date(first.start_date).getTime()) / 1000;
 
 /** What a merge of these activities makes: the parts in time order, their totals, the stops between. */
 const mergePlan = (activities: Activity[]): MergePlan => {
@@ -63,7 +72,8 @@ const mergePlan = (activities: Activity[]): MergePlan => {
     movingTime: parts.reduce((sum, {moving_time}) => sum + moving_time, 0),
     elapsedTime: 0 === parts.length ? 0 : (Math.max(...parts.map(endOf)) - firstStart) / 1000,
     gaps,
-    overlaps: gaps.some(gap => gap < 0),
+    nested: gaps.some(gap => gap < 0),
+    overlaps: parts.some((part, index) => parts.slice(index + 1).some(later => movesTwice(part, later))),
     mixedSports: 1 < new Set(parts.map(({sport_type}) => sport_type)).size,
   };
 };
