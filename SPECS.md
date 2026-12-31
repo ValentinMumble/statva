@@ -607,6 +607,9 @@ Sunday "Raymond Ride"), a switch at the top shows the whole page for either seri
 
 ## 11. Server and data
 
+Who talks to whom, and what happens when a part fails, is in
+[docs/how-it-works.md](docs/how-it-works.md). This section holds the routes, the fields and the rules.
+
 ### 11.1 Server routes
 Serverless functions in `api/`: 7 of the 12 the Hobby plan takes per deployment (a test
 fails above 12), so related routes share one. `api/auth.ts` answers every `/api/auth/<step>`
@@ -753,6 +756,7 @@ Run with `node` from the repo root, reading `.env.local`, for the first athlete 
 - **webhook-subscribe**: registers the webhook with Strava, or shows the current one.
 - **prune-deleted-activities**: lists stored activities gone from Strava (deleted while the
   webhook was not set up or missed), and removes them with `--remove`.
+- **compact-store**: rewrites entries stored before the store got leaner, with `--apply`.
 - **reupload-device**: uploads rides again under another recording device, since Strava
   cannot change it (prepare, delete the originals on Strava, upload).
 

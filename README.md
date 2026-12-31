@@ -45,7 +45,8 @@ into a home page, stats, records and an explorer map.
   once, even with no network, on the activities kept from the last visit.
   Export your data or disconnect from Strava (which deletes everything Statva holds).
 
-The full feature list is in [SPECS.md](SPECS.md).
+The full feature list is in [SPECS.md](SPECS.md). How the parts fit together, and what happens when
+one fails, is in [How Statva works](docs/how-it-works.md).
 
 ## Screenshots
 
@@ -146,7 +147,7 @@ npm run build
 - `api/`: the server functions: Strava login, the Strava and database proxies, sync, the
   webhook, shared rides, Komoot and prendslaroue.fr routes. Secrets never reach the browser.
 - `sw/sw.js`: the service worker that keeps the app on the device (the build adds its file list).
-- `scripts/`: one-off jobs (backfill details, find deleted activities, register the webhook).
+- `scripts/`: one-off jobs (find deleted activities, register the webhook, rewrite old entries).
 
 ## Your data
 
